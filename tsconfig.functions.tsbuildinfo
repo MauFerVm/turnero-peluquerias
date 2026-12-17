@@ -1,0 +1,1 @@
+{"root":["./functions/api/[[route]].ts","./functions/api/types.ts","./functions/api/repositories/configuracionplataformarepository.ts","./functions/api/repositories/supabaseclient.ts","./functions/api/routes/health.ts"],"version":"5.9.3"}

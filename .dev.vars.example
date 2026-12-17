@@ -1,0 +1,16 @@
+# ==============================================================================
+# SECRETOS DE BACKEND SERVERLESS (Copiar a .dev.vars para Wrangler Pages Dev)
+# ⚠️ Estos valores corren 100% en servidor (Cloudflare Pages Functions)
+# ==============================================================================
+SUPABASE_URL=https://TU_PROYECTO.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=tu_service_role_key_secreta
+
+# Secreto para firmar JWT (mínimo 32 caracteres aleatorios, se usará desde Paso 2)
+JWT_SECRET=cambiar_por_un_secreto_aleatorio_de_al_menos_32_caracteres
+
+# Clave secreta de Cloudflare Turnstile (clave de test oficial para desarrollo)
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# API Key de Resend y remitente verificado (se usará desde Paso 7)
+RESEND_API_KEY=re_tu_api_key_de_resend
+RESEND_FROM_EMAIL=turnos@tudominio.com.ar

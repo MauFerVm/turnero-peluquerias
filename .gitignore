@@ -1,0 +1,25 @@
+# Dependencias
+node_modules/
+
+# Build y Cloudflare Pages / Wrangler
+dist/
+.wrangler/
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Reglas y configuración local del agente
+.agent/
+
+# Logs y sistema operativo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
