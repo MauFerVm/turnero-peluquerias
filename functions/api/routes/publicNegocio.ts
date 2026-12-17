@@ -1,5 +1,9 @@
 import { Hono } from 'hono';
 import { tenantResolver } from '../middlewares/tenantResolver';
+import {
+  esEstadoSuscripcionBloqueado,
+  MENSAJE_SITIO_SUSPENDIDO,
+} from '../middlewares/tenantStatusGuard';
 import type { ApiEnv } from '../types';
 
 export const publicNegocioRoutes = new Hono<ApiEnv>();
@@ -19,9 +23,23 @@ publicNegocioRoutes.get('/', (c) => {
     );
   }
 
+  // Cuando el negocio está en estado `pausado` o `baja`, no exponemos datos operativos
+  // ni motivos comerciales; devolvemos únicamente el estado neutro de suspensión.
+  if (esEstadoSuscripcionBloqueado(tenant.estado_suscripcion)) {
+    return c.json(
+      {
+        ok: true,
+        suspendido: true,
+        mensaje: MENSAJE_SITIO_SUSPENDIDO,
+      },
+      200,
+    );
+  }
+
   return c.json(
     {
       ok: true,
+      suspendido: false,
       negocio: {
         nombre_comercial: tenant.nombre_comercial,
         subdominio_prueba: tenant.subdominio_prueba,

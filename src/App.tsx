@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SitioSuspendido } from './components/SitioSuspendido';
 import { currentSiteConfig } from './config/siteConfig';
 
 interface NegocioPublico {
@@ -20,12 +21,23 @@ interface NegocioPublico {
 
 interface NegocioApiResponse {
   ok: boolean;
+  suspendido?: boolean;
+  mensaje?: string;
   negocio?: NegocioPublico;
   error?: string;
 }
 
+function esRutaAutogestionTurno(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return /^\/turno\/[^/]+\/?$/.test(window.location.pathname);
+}
+
 export function App() {
   const [negocio, setNegocio] = useState<NegocioPublico | null>(null);
+  const [suspendido, setSuspendido] = useState(false);
+  const [mensajeSuspension, setMensajeSuspension] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,10 +56,22 @@ export function App() {
 
         const data = (await response.json()) as NegocioApiResponse;
 
-        if (!response.ok || !data.ok || !data.negocio) {
+        if (!response.ok || !data.ok) {
           throw new Error(data.error ?? `Error HTTP ${response.status}`);
         }
 
+        if (data.suspendido) {
+          setSuspendido(true);
+          setMensajeSuspension(data.mensaje);
+          setNegocio(null);
+          return;
+        }
+
+        if (!data.negocio) {
+          throw new Error('No se recibieron datos del negocio.');
+        }
+
+        setSuspendido(false);
         setNegocio(data.negocio);
       } catch (err) {
         if (controller.signal.aborted) {
@@ -67,6 +91,13 @@ export function App() {
       controller.abort();
     };
   }, []);
+
+  // Cuando el negocio está en estado `pausado` o `baja`, bloqueamos toda la web
+  // pública y `/acceso` con la pantalla neutra, dejando libre únicamente `/turno/:token`
+  // (consulta y cancelación, que se completará en el Paso 7).
+  if (!loading && suspendido && !esRutaAutogestionTurno()) {
+    return <SitioSuspendido mensaje={mensajeSuspension} />;
+  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-4 py-10">
@@ -105,8 +136,14 @@ export function App() {
         </header>
 
         <div className="space-y-4 p-6">
-          <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--color-brand-border)' }}>
-            <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: 'var(--color-brand-text-muted)' }}>
+          <div
+            className="flex items-center justify-between border-b pb-3"
+            style={{ borderColor: 'var(--color-brand-border)' }}
+          >
+            <h2
+              className="text-sm font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--color-brand-text-muted)' }}
+            >
               Datos desde /api/public/negocio
             </h2>
             <span className="text-xs" style={{ color: 'var(--color-brand-text-muted)' }}>
@@ -126,6 +163,19 @@ export function App() {
               <p className="mt-1">{error}</p>
               <p className="mt-2 text-xs text-red-700">
                 Verificá haber ejecutado <code>docs/seed_dev.sql</code> en el SQL Editor de Supabase.
+              </p>
+            </div>
+          )}
+
+          {!loading && suspendido && esRutaAutogestionTurno() && (
+            <div
+              className="rounded-xl border p-4 text-sm"
+              style={{ borderColor: 'var(--color-brand-border)' }}
+            >
+              <p className="font-semibold">Autogestión de turno habilitada</p>
+              <p className="mt-1" style={{ color: 'var(--color-brand-text-muted)' }}>
+                Aunque el sitio esté temporalmente suspendido, la consulta y cancelación de turnos
+                existentes mediante <code>/turno/:token</code> permanece disponible.
               </p>
             </div>
           )}
