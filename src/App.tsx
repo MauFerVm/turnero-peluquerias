@@ -1,19 +1,189 @@
+import { useEffect, useState } from 'react';
+import { currentSiteConfig } from './config/siteConfig';
+
+interface NegocioPublico {
+  nombre_comercial: string;
+  subdominio_prueba: string;
+  dominio_personalizado: string | null;
+  clave_config_estatica: string;
+  direccion: string | null;
+  url_google_maps: string | null;
+  whatsapp: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  correo_contacto: string | null;
+  margen_cancelacion_horas: number;
+  max_fotos_galeria: number;
+  max_turnos_activos_cliente: number | null;
+  estado_suscripcion: 'prueba' | 'activo' | 'moroso' | 'pausado' | 'baja';
+}
+
+interface NegocioApiResponse {
+  ok: boolean;
+  negocio?: NegocioPublico;
+  error?: string;
+}
+
 export function App() {
+  const [negocio, setNegocio] = useState<NegocioPublico | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function cargarNegocio() {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const response = await fetch('/api/public/negocio', {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+
+        const data = (await response.json()) as NegocioApiResponse;
+
+        if (!response.ok || !data.ok || !data.negocio) {
+          throw new Error(data.error ?? `Error HTTP ${response.status}`);
+        }
+
+        setNegocio(data.negocio);
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setError(err instanceof Error ? err.message : 'No se pudo cargar la información del local.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void cargarNegocio();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-4 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-        Turnero SaaS
-      </h1>
-      <p className="mt-2 text-sm text-slate-600">
-        Base inicializada (Sub-paso 1.1). Verificá el estado del backend en{' '}
-        <a
-          href="/api/health"
-          className="font-medium text-slate-900 underline underline-offset-4"
+    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-4 py-10">
+      <section
+        className="overflow-hidden rounded-2xl border shadow-sm"
+        style={{
+          backgroundColor: 'var(--color-brand-surface)',
+          borderColor: 'var(--color-brand-border)',
+        }}
+      >
+        <header
+          className="flex flex-col items-center px-6 py-8 text-center"
+          style={{
+            backgroundColor: 'var(--color-brand-primary)',
+            color: 'var(--color-brand-primary-fg)',
+          }}
         >
-          /api/health
-        </a>
-        .
-      </p>
+          <img
+            src={currentSiteConfig.logoUrl}
+            alt={currentSiteConfig.nombreComercial}
+            className="h-20 w-20 rounded-2xl shadow-md"
+          />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight">
+            {currentSiteConfig.nombreComercial}
+          </h1>
+          <p className="mt-1 text-sm opacity-90">{currentSiteConfig.eslogan}</p>
+          <span
+            className="mt-4 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--color-brand-accent)',
+              color: 'var(--color-brand-accent-fg)',
+            }}
+          >
+            Identidad estática (0 ms): {currentSiteConfig.clave}
+          </span>
+        </header>
+
+        <div className="space-y-4 p-6">
+          <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+            <h2 className="text-sm font-semibold uppercase tracking-wide" style={{ color: 'var(--color-brand-text-muted)' }}>
+              Datos desde /api/public/negocio
+            </h2>
+            <span className="text-xs" style={{ color: 'var(--color-brand-text-muted)' }}>
+              Host: {typeof window !== 'undefined' ? window.location.host : 'localhost'}
+            </span>
+          </div>
+
+          {loading && (
+            <p className="text-sm" style={{ color: 'var(--color-brand-text-muted)' }}>
+              Consultando negocio en el backend...
+            </p>
+          )}
+
+          {!loading && error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              <p className="font-semibold">Error al resolver el negocio</p>
+              <p className="mt-1">{error}</p>
+              <p className="mt-2 text-xs text-red-700">
+                Verificá haber ejecutado <code>docs/seed_dev.sql</code> en el SQL Editor de Supabase.
+              </p>
+            </div>
+          )}
+
+          {!loading && negocio && (
+            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Nombre comercial (BD)
+                </dt>
+                <dd className="mt-0.5 font-semibold">{negocio.nombre_comercial}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Estado de suscripción
+                </dt>
+                <dd className="mt-0.5 font-semibold capitalize">{negocio.estado_suscripcion}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3 sm:col-span-2" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Dirección
+                </dt>
+                <dd className="mt-0.5 font-medium">{negocio.direccion ?? 'Sin especificar'}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  WhatsApp
+                </dt>
+                <dd className="mt-0.5 font-medium">{negocio.whatsapp ?? '—'}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Instagram
+                </dt>
+                <dd className="mt-0.5 font-medium">{negocio.instagram ?? '—'}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Subdominio prueba
+                </dt>
+                <dd className="mt-0.5 font-mono text-xs">{negocio.subdominio_prueba}</dd>
+              </div>
+
+              <div className="rounded-xl border p-3" style={{ borderColor: 'var(--color-brand-border)' }}>
+                <dt className="text-xs font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+                  Margen cancelación
+                </dt>
+                <dd className="mt-0.5 font-medium">{negocio.margen_cancelacion_horas} h</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      </section>
     </main>
   );
 }

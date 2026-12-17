@@ -9,7 +9,7 @@ Este documento guía el desarrollo incremental del proyecto utilizando **Antigra
 | Etapa | Pasos | Objetivo | Cuándo ejecutarla |
 | :--- | :--- | :--- | :--- |
 | **Base (Obligatoria)** | **Sección 0** | Reglas globales, arquitectura, seguridad y protocolo para Antigravity | Antes de escribir la primera línea de código |
-| **Etapa 1 — MVP Operativo (Costo $0)** | **Pasos 1 al 10** | Sistema multi-tenant completo listo para operar en producción con MAV Peluquería y sumar primeros clientes | Prioridad inmediata |
+| **Etapa 1 — MVP Operativo (Costo $0)** | **Pasos 1 al 10** | Sistema multi-tenant completo listo para operar en producción con Peluquería Demo (`demo.turnero.local` / `peluqueria-demo`) y sumar primeros clientes | Prioridad inmediata |
 | **Etapa 2 — Plataforma SaaS** | **Pasos 11 al 13** | Panel de Super Admin, cobranzas con PDF, Cron Jobs de mora, backups de 7 días y purga segura | Tras validar el MVP 1–2 meses en uso real |
 
 ---
@@ -80,8 +80,8 @@ turnero_code/
 ### Paso 1: Base del Proyecto, Tema Instantáneo y Multi-Dominio
 * **1.1 — Esqueleto Vite + React + Tailwind + Hono + Cliente Supabase:** Inicializar proyecto en `turnero_code`, estructura de carpetas, `.env.example`, cliente `@supabase/supabase-js` en `functions/api/repositories/supabaseClient.ts` y endpoint `GET /api/health` que consulte `configuracion_plataforma`.
   * *Verificación:* Levantar el entorno local y abrir `/api/health` confirmando respuesta OK con los valores base de `configuracion_plataforma`.
-* **1.2 — `siteConfig.ts` sin parpadeo (FOUC) y `tenantResolver`:** Crear `src/config/siteConfig.ts` mapeando `localhost` y subdominios a variables CSS (inyectadas antes del primer render), logo y eslogan. Implementar middleware `tenantResolver` en Hono + endpoint `GET /api/public/negocio` + script SQL seed de desarrollo (MAV Peluquería + 1 usuario `admin` mixto con `es_peluquero = true`).
-  * *Verificación:* Ejecutar el seed en Supabase, abrir la web local y confirmar que carga colores/logo sin destello y que `/api/public/negocio` devuelve los datos de MAV.
+* **1.2 — `siteConfig.ts` sin parpadeo (FOUC) y `tenantResolver`:** Crear `src/config/siteConfig.ts` mapeando `localhost` y subdominios (`demo.turnero.local` / `peluqueria-demo`) a variables CSS (inyectadas antes del primer render), logo y eslogan. Implementar middleware `tenantResolver` en Hono + endpoint `GET /api/public/negocio` + script SQL seed de desarrollo (Peluquería Demo + 1 usuario `admin` mixto con `es_peluquero = true`).
+  * *Verificación:* Ejecutar el seed en Supabase, abrir la web local y confirmar que carga colores/logo sin destello y que `/api/public/negocio` devuelve los datos de Peluquería Demo.
 * **1.3 — Pantalla neutra por estado `pausado` / `baja`:** Implementar en backend y frontend el bloqueo automático cuando `estado_suscripcion` es `pausado` o `baja`: mostrar *"Sitio temporalmente suspendido"* (sin mencionar deuda) y bloquear reservas nuevas y login, dejando pasar solo consulta y cancelación de `/api/public/turnos/:token`.
   * *Verificación:* Cambiar manualmente `estado_suscripcion` a `pausado` en Supabase, recargar la web para ver la pantalla neutra y luego volverlo a `activo`.
 
@@ -166,8 +166,8 @@ turnero_code/
 ### Paso 10: Endurecimiento y Despliegue en Producción (Costo $0)
 * **10.1 — Configuración de Cloudflare Pages, Secretos y Rate Limiting:** Conectar el repo de GitHub a Cloudflare Pages, cargar las variables secretas en Cloudflare, configurar reglas de Rate Limiting sobre `POST /api/public/turnos` y `POST /api/auth/login`, y verificar dominio/remitente en Resend (SPF/DKIM).
   * *Verificación:* Deploy en verde con HTTPS activo y respuesta `429 Too Many Requests` al superar el límite configurado.
-* **10.2 — Checklist Integral de Puesta en Marcha (MAV Peluquería):** Vincular subdominio de prueba y/o dominio `.com.ar`, ejecutar prueba punta a punta en celular real (landing, galería, reserva, correo en bandeja principal, autogestión, panel interno y cliente de pasada) y exportar respaldo manual inicial.
-  * *Verificación:* MAV operando sin errores en consola ni en logs de Cloudflare Functions a costo $0.
+* **10.2 — Checklist Integral de Puesta en Marcha (Peluquería Demo):** Vincular subdominio de prueba (`demo.turnero.local` / `peluqueria-demo`) y/o dominio personalizado, ejecutar prueba punta a punta en celular real (landing, galería, reserva, correo en bandeja principal, autogestión, panel interno y cliente de pasada) y exportar respaldo manual inicial.
+  * *Verificación:* Peluquería Demo operando sin errores en consola ni en logs de Cloudflare Functions a costo $0.
 
 ---
 
@@ -193,4 +193,4 @@ turnero_code/
 * **13.1 — Cron Diario de Mora/Pruebas y Cron de Respaldos (7 días):** Configurar Cloudflare Cron Triggers: a) revisión diaria de suscripciones registrando hitos en `avisos_cobro` (día 5 aviso, día 6 `moroso`, día 11 `pausado`, fin de mes `baja`, día 16 fin de prueba) sin duplicados; b) exportación diaria a JSON por negocio en Storage privado/R2 con registro en `respaldos_negocio` y rotación automática al día 8.
   * *Verificación:* Disparar ambos crons manualmente dos veces seguidas en pruebas y confirmar que `avisos_cobro` bloquea duplicados y que se genera el JSON de respaldo.
 * **13.2 — Restauración Quirúrgica y Purga Manual Segura (90 días):** En el panel de Super Admin: a) restauración transaccional de un negocio puntual desde un archivo listado en `respaldos_negocio`; b) pantalla de purga para negocios en `baja` con más de 90 días que exige escribir el `nombre_comercial` exacto, borra primero los archivos físicos en Storage/R2 y luego invoca `supabase.rpc('purgar_negocio_definitivo', ...)`.
-  * *Verificación:* Restaurar un negocio de test sin alterar MAV, e intentar purgar un local con menos de 90 días o con nombre incorrecto (debe ser rechazado por PostgreSQL).
+  * *Verificación:* Restaurar un negocio de test sin alterar Peluquería Demo, e intentar purgar un local con menos de 90 días o con nombre incorrecto (debe ser rechazado por PostgreSQL).
