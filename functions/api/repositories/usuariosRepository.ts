@@ -105,3 +105,28 @@ export async function buscarUsuarioPorId(
 
   return data as unknown as UsuarioSinHashRecord;
 }
+
+/**
+ * Lista los IDs de todos los usuarios activos y no eliminados del negocio
+ * que atienden turnos (`es_peluquero = true`, incluyendo al `admin` mixto).
+ */
+export async function listarIdsPeluquerosActivosPorNegocio(
+  env: SupabaseEnv,
+  negocioId: string,
+): Promise<string[]> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('usuarios')
+    .select('id')
+    .eq('negocio_id', negocioId)
+    .eq('es_peluquero', true)
+    .eq('activo', true)
+    .is('eliminado_el', null);
+
+  if (error) {
+    throw new Error(`Error al listar peluqueros activos del negocio: ${error.message}`);
+  }
+
+  return ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
+}
