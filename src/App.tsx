@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SitioSuspendido } from './components/SitioSuspendido';
 import { currentSiteConfig } from './config/siteConfig';
+import { AccesoPage } from './features/auth/AccesoPage';
 
 interface NegocioPublico {
   nombre_comercial: string;
@@ -32,6 +33,13 @@ function esRutaAutogestionTurno(): boolean {
     return false;
   }
   return /^\/turno\/[^/]+\/?$/.test(window.location.pathname);
+}
+
+function esRutaAccesoOculto(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return /^\/acceso\/?$/.test(window.location.pathname);
 }
 
 export function App() {
@@ -97,6 +105,11 @@ export function App() {
   // (consulta y cancelación, que se completará en el Paso 7).
   if (!loading && suspendido && !esRutaAutogestionTurno()) {
     return <SitioSuspendido mensaje={mensajeSuspension} />;
+  }
+
+  // Vista oculta `/acceso` (sin enlaces visibles desde el sitio público)
+  if (!loading && !error && !suspendido && esRutaAccesoOculto()) {
+    return <AccesoPage />;
   }
 
   return (

@@ -1,3 +1,8 @@
+import type {
+  RolUsuario,
+  UsuarioAutenticadoPublico,
+} from '../../shared/schemas/auth';
+
 export type EstadoSuscripcion = 'prueba' | 'activo' | 'moroso' | 'pausado' | 'baja';
 
 export interface NegocioTenant {
@@ -18,6 +23,14 @@ export interface NegocioTenant {
   estado_suscripcion: EstadoSuscripcion;
 }
 
+export interface AuthContext {
+  usuarioId: string;
+  negocioId: string;
+  rol: Exclude<RolUsuario, 'super_admin'>;
+  esPeluquero: boolean;
+  usuario: UsuarioAutenticadoPublico;
+}
+
 export interface EnvBindings {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
@@ -30,6 +43,7 @@ export interface EnvBindings {
 export interface ApiVariables {
   tenant?: NegocioTenant;
   resolvedHost?: string;
+  auth?: AuthContext;
 }
 
 export type ApiEnv = {

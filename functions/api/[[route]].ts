@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { handle } from 'hono/cloudflare-pages';
+import { authGuard } from './middlewares/authGuard';
+import { rbacGuard } from './middlewares/rbacGuard';
 import { tenantResolver } from './middlewares/tenantResolver';
 import { tenantStatusGuard } from './middlewares/tenantStatusGuard';
 import { authRoutes } from './routes/auth';
@@ -18,7 +20,27 @@ app.route('/public/negocio', publicNegocioRoutes);
 //   (POST /api/public/turnos/:token/cancelar) para turnos existentes.
 app.use('/public/turnos', tenantResolver, tenantStatusGuard);
 app.use('/public/turnos/*', tenantResolver, tenantStatusGuard);
+app.use('/auth', tenantResolver, tenantStatusGuard);
 app.use('/auth/*', tenantResolver, tenantStatusGuard);
+
+// Rutas privadas del local: siempre cubiertas por tenantResolver y tenantStatusGuard
+// antes de validar sesión (authGuard) y permisos por rol en servidor (rbacGuard).
+app.use('/admin', tenantResolver, tenantStatusGuard, authGuard, rbacGuard('admin'));
+app.use('/admin/*', tenantResolver, tenantStatusGuard, authGuard, rbacGuard('admin'));
+app.use(
+  '/panel',
+  tenantResolver,
+  tenantStatusGuard,
+  authGuard,
+  rbacGuard('admin', 'peluquero'),
+);
+app.use(
+  '/panel/*',
+  tenantResolver,
+  tenantStatusGuard,
+  authGuard,
+  rbacGuard('admin', 'peluquero'),
+);
 
 app.route('/auth', authRoutes);
 

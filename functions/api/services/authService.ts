@@ -98,6 +98,11 @@ export async function autenticarUsuarioNegocio(
   };
 }
 
+export interface VerifiedTenantSession {
+  negocioId: string;
+  usuario: UsuarioAutenticadoPublico;
+}
+
 /**
  * Valida la sesión actual desde el JWT de la cookie verificando firma, expiración,
  * rol permitido, coincidencia estricta con `tenant.id` y vigencia del usuario en BD.
@@ -106,7 +111,7 @@ export async function obtenerSesionUsuarioNegocio(
   env: EnvBindings,
   tenant: NegocioTenant,
   jwtToken: string | undefined,
-): Promise<AuthResult<UsuarioAutenticadoPublico>> {
+): Promise<AuthResult<VerifiedTenantSession>> {
   if (!jwtToken) {
     return {
       ok: false,
@@ -162,6 +167,15 @@ export async function obtenerSesionUsuarioNegocio(
     };
   }
 
+  if (usuario.rol !== claims.rol) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'La sesión quedó desactualizada. Iniciá sesión nuevamente.',
+      clearCookie: true,
+    };
+  }
+
   if (!usuario.activo) {
     return {
       ok: false,
@@ -174,12 +188,15 @@ export async function obtenerSesionUsuarioNegocio(
   return {
     ok: true,
     data: {
-      id: usuario.id,
-      nombre: usuario.nombre,
-      apellido: usuario.apellido,
-      correo: usuario.correo.trim().toLowerCase(),
-      rol: usuario.rol,
-      es_peluquero: usuario.es_peluquero,
+      negocioId: claims.negocio_id,
+      usuario: {
+        id: usuario.id,
+        nombre: usuario.nombre,
+        apellido: usuario.apellido,
+        correo: usuario.correo.trim().toLowerCase(),
+        rol: usuario.rol,
+        es_peluquero: usuario.es_peluquero,
+      },
     },
   };
 }

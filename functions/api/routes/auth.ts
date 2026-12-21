@@ -1,16 +1,11 @@
 import { Hono } from 'hono';
 import { loginRequestSchema } from '../../../shared/schemas/auth';
+import { authGuard } from '../middlewares/authGuard';
+import { rbacGuard } from '../middlewares/rbacGuard';
 import { turnstileVerify } from '../middlewares/turnstileVerify';
-import {
-  autenticarUsuarioNegocio,
-  obtenerSesionUsuarioNegocio,
-} from '../services/authService';
+import { autenticarUsuarioNegocio } from '../services/authService';
 import type { ApiEnv } from '../types';
-import {
-  clearSessionCookie,
-  getSessionCookie,
-  setSessionCookie,
-} from '../utils/jwt';
+import { clearSessionCookie, setSessionCookie } from '../utils/jwt';
 
 export const authRoutes = new Hono<ApiEnv>();
 
@@ -82,40 +77,17 @@ authRoutes.post('/logout', (c) => {
   );
 });
 
-authRoutes.get('/me', async (c) => {
-  const tenant = c.get('tenant');
-  if (!tenant) {
-    return c.json({ ok: false, error: 'Negocio no resuelto.' }, 404);
+authRoutes.get('/me', authGuard, rbacGuard('admin', 'peluquero'), (c) => {
+  const auth = c.get('auth');
+  if (!auth) {
+    return c.json({ ok: false, error: 'No hay una sesión activa.' }, 401);
   }
 
-  try {
-    const sessionToken = getSessionCookie(c);
-    const result = await obtenerSesionUsuarioNegocio(c.env, tenant, sessionToken);
-
-    if (!result.ok) {
-      if (result.clearCookie) {
-        clearSessionCookie(c);
-      }
-
-      return c.json(
-        {
-          ok: false,
-          error: result.error,
-        },
-        result.status,
-      );
-    }
-
-    return c.json(
-      {
-        ok: true,
-        usuario: result.data,
-      },
-      200,
-    );
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Error interno al verificar la sesión.';
-    return c.json({ ok: false, error: message }, 500);
-  }
+  return c.json(
+    {
+      ok: true,
+      usuario: auth.usuario,
+    },
+    200,
+  );
 });
