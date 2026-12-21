@@ -186,3 +186,135 @@ export async function eliminarServicioSoftDelete(
 
   return Boolean(data);
 }
+
+export interface PeluqueroServicioRelacion {
+  peluquero_id: string;
+  servicio_id: string;
+}
+
+export async function listarEspecialidadesPorNegocio(
+  env: SupabaseEnv,
+  negocioId: string,
+): Promise<PeluqueroServicioRelacion[]> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('peluquero_servicios')
+    .select('peluquero_id, servicio_id')
+    .eq('negocio_id', negocioId);
+
+  if (error) {
+    throw new Error(
+      `Error al listar especialidades del equipo: ${error.message}`,
+    );
+  }
+
+  return (data ?? []) as unknown as PeluqueroServicioRelacion[];
+}
+
+export async function listarEspecialidadesDePeluquero(
+  env: SupabaseEnv,
+  negocioId: string,
+  peluqueroId: string,
+): Promise<string[]> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('peluquero_servicios')
+    .select('servicio_id')
+    .eq('negocio_id', negocioId)
+    .eq('peluquero_id', peluqueroId);
+
+  if (error) {
+    throw new Error(
+      `Error al consultar servicios asignados al profesional: ${error.message}`,
+    );
+  }
+
+  return ((data ?? []) as Array<{ servicio_id: string }>).map(
+    (row) => row.servicio_id,
+  );
+}
+
+export async function obtenerIdsServiciosExistentesDelNegocio(
+  env: SupabaseEnv,
+  negocioId: string,
+  servicioIds: string[],
+): Promise<Set<string>> {
+  if (servicioIds.length === 0) {
+    return new Set();
+  }
+
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('servicios')
+    .select('id')
+    .eq('negocio_id', negocioId)
+    .is('eliminado_el', null)
+    .in('id', servicioIds);
+
+  if (error) {
+    throw new Error(
+      `Error al validar pertenencia de servicios al negocio: ${error.message}`,
+    );
+  }
+
+  return new Set(((data ?? []) as Array<{ id: string }>).map((row) => row.id));
+}
+
+export async function reemplazarServiciosDePeluquero(
+  env: SupabaseEnv,
+  negocioId: string,
+  peluqueroId: string,
+  nuevosServicioIds: string[],
+): Promise<void> {
+  const supabase = getSupabaseAdminClient(env);
+  const actuales = await listarEspecialidadesDePeluquero(
+    env,
+    negocioId,
+    peluqueroId,
+  );
+
+  const nuevoSet = new Set(nuevosServicioIds);
+  const actualSet = new Set(actuales);
+
+  const idsEliminar = actuales.filter((id) => !nuevoSet.has(id));
+  const idsAgregar = nuevosServicioIds.filter((id) => !actualSet.has(id));
+
+  if (idsEliminar.length > 0) {
+    const { error: deleteError } = await supabase
+      .from('peluquero_servicios')
+      .delete()
+      .eq('negocio_id', negocioId)
+      .eq('peluquero_id', peluqueroId)
+      .in('servicio_id', idsEliminar);
+
+    if (deleteError) {
+      throw new Error(
+        `Error al quitar especialidades del profesional: ${deleteError.message}`,
+      );
+    }
+  }
+
+  if (idsAgregar.length > 0) {
+    const filasInsertar = idsAgregar.map((servicioId) => ({
+      negocio_id: negocioId,
+      peluquero_id: peluqueroId,
+      servicio_id: servicioId,
+    }));
+
+    const { error: upsertError } = await supabase
+      .from('peluquero_servicios')
+      .upsert(filasInsertar, {
+        onConflict: 'peluquero_id,servicio_id',
+        ignoreDuplicates: true,
+      });
+
+    if (upsertError) {
+      throw new Error(
+        `Error al asignar especialidades al profesional: ${upsertError.message}`,
+      );
+    }
+  }
+}

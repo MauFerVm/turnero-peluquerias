@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { UsuarioAutenticadoPublico } from '../../../shared/schemas/auth';
 import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate, usePathname } from '../../lib/router';
+import { EquipoSection } from './EquipoSection';
 import { ServiciosSection } from './ServiciosSection';
 
 interface PanelMenuItem {
@@ -122,10 +123,19 @@ function construirMenuPorRol(usuario: UsuarioAutenticadoPublico): PanelMenuItem[
 
 export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
   const pathname = usePathname();
+  const [usuarioPerfil, setUsuarioPerfil] =
+    useState<UsuarioAutenticadoPublico>(usuario);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
 
-  const menuItems = useMemo(() => construirMenuPorRol(usuario), [usuario]);
+  useEffect(() => {
+    setUsuarioPerfil(usuario);
+  }, [usuario]);
+
+  const menuItems = useMemo(
+    () => construirMenuPorRol(usuarioPerfil),
+    [usuarioPerfil],
+  );
 
   const itemActivo = useMemo(() => {
     if (pathname === '/panel') {
@@ -189,13 +199,13 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
         style={{ borderColor: 'var(--color-brand-border)' }}
       >
         <p className="truncate text-sm font-semibold">
-          {usuario.nombre} {usuario.apellido}
+          {usuarioPerfil.nombre} {usuarioPerfil.apellido}
         </p>
         <p
           className="truncate text-xs"
           style={{ color: 'var(--color-brand-text-muted)' }}
         >
-          {usuario.correo}
+          {usuarioPerfil.correo}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span
@@ -205,9 +215,9 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
               color: 'var(--color-brand-primary-fg)',
             }}
           >
-            {usuario.rol === 'admin' ? 'Admin' : 'Peluquero'}
+            {usuarioPerfil.rol === 'admin' ? 'Admin' : 'Peluquero'}
           </span>
-          {usuario.rol === 'admin' && usuario.es_peluquero && (
+          {usuarioPerfil.rol === 'admin' && usuarioPerfil.es_peluquero && (
             <span
               className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
               style={{
@@ -380,6 +390,11 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
 
           {seccionActual.id === 'servicios' ? (
             <ServiciosSection />
+          ) : seccionActual.id === 'equipo' ? (
+            <EquipoSection
+              usuarioActual={usuarioPerfil}
+              onUsuarioActualizado={setUsuarioPerfil}
+            />
           ) : (
             <section
               className="rounded-2xl border p-6 shadow-sm"
