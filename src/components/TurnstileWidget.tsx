@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { currentSiteConfig } from '../config/siteConfig';
 
 interface TurnstileRenderOptions {
   sitekey: string;
@@ -135,7 +136,7 @@ export function TurnstileWidget({
         containerRef.current.innerHTML = '';
         const widgetId = turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          theme: 'light',
+          theme: currentSiteConfig.colorScheme,
           callback: (token: string) => {
             if (!cancelled) {
               onTokenChangeRef.current(token);
@@ -197,7 +198,11 @@ export function TurnstileWidget({
     <div className="flex flex-col items-center">
       <div ref={containerRef} className="min-h-[65px]" />
       {loadError && (
-        <p className="mt-2 text-xs text-red-600" role="alert">
+        <p
+          className="mt-2 text-xs font-medium"
+          style={{ color: 'var(--status-error-text)' }}
+          role="alert"
+        >
           {loadError}
         </p>
       )}

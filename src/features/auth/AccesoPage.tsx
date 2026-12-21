@@ -159,7 +159,12 @@ export function AccesoPage() {
               {errorForm && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                  className="rounded-xl border px-4 py-3 text-sm"
+                  style={{
+                    backgroundColor: 'var(--status-error-bg)',
+                    borderColor: 'var(--status-error-border)',
+                    color: 'var(--status-error-text)',
+                  }}
                 >
                   {errorForm}
                 </div>
@@ -184,10 +189,12 @@ export function AccesoPage() {
                   onChange={(e) => setCorreo(e.target.value)}
                   disabled={enviando}
                   placeholder="nombre@tupeluqueria.com.ar"
-                  className="mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
+                  className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
                   style={{
+                    backgroundColor: 'var(--color-brand-surface)',
                     borderColor: 'var(--color-brand-border)',
                     color: 'var(--color-brand-text)',
+                    ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
                   }}
                 />
               </div>
@@ -220,10 +227,12 @@ export function AccesoPage() {
                   onChange={(e) => setContrasena(e.target.value)}
                   disabled={enviando}
                   placeholder="••••••••"
-                  className="mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
+                  className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
                   style={{
+                    backgroundColor: 'var(--color-brand-surface)',
                     borderColor: 'var(--color-brand-border)',
                     color: 'var(--color-brand-text)',
+                    ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
                   }}
                 />
               </div>

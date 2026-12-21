@@ -306,7 +306,11 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
           onClick={() => setMenuMovilAbierto((prev) => !prev)}
           aria-expanded={menuMovilAbierto}
           aria-label={menuMovilAbierto ? 'Cerrar menú' : 'Abrir menú'}
-          className="cursor-pointer rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold"
+          className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold"
+          style={{
+            borderColor:
+              'color-mix(in srgb, var(--color-brand-primary-fg) 25%, transparent)',
+          }}
         >
           {menuMovilAbierto ? 'Cerrar' : 'Menú'}
         </button>

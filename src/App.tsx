@@ -182,10 +182,18 @@ export function App() {
           )}
 
           {!loading && error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <div
+              role="alert"
+              className="rounded-xl border p-4 text-sm"
+              style={{
+                backgroundColor: 'var(--status-error-bg)',
+                borderColor: 'var(--status-error-border)',
+                color: 'var(--status-error-text)',
+              }}
+            >
               <p className="font-semibold">Error al resolver el negocio</p>
               <p className="mt-1">{error}</p>
-              <p className="mt-2 text-xs text-red-700">
+              <p className="mt-2 text-xs opacity-90">
                 Verificá haber ejecutado <code>docs/seed_dev.sql</code> en el SQL Editor de Supabase.
               </p>
             </div>
