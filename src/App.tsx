@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { SitioSuspendido } from './components/SitioSuspendido';
 import { currentSiteConfig } from './config/siteConfig';
+import { PanelLayout } from './features/admin-panel/PanelLayout';
 import { AccesoPage } from './features/auth/AccesoPage';
+import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { usePathname } from './lib/router';
 
 interface NegocioPublico {
   nombre_comercial: string;
@@ -28,21 +31,20 @@ interface NegocioApiResponse {
   error?: string;
 }
 
-function esRutaAutogestionTurno(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  return /^\/turno\/[^/]+\/?$/.test(window.location.pathname);
+function esRutaAutogestionTurno(pathname: string): boolean {
+  return /^\/turno\/[^/]+$/.test(pathname);
 }
 
-function esRutaAccesoOculto(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-  return /^\/acceso\/?$/.test(window.location.pathname);
+function esRutaAccesoOculto(pathname: string): boolean {
+  return pathname === '/acceso';
+}
+
+function esRutaPanelInterno(pathname: string): boolean {
+  return pathname === '/panel' || pathname.startsWith('/panel/');
 }
 
 export function App() {
+  const pathname = usePathname();
   const [negocio, setNegocio] = useState<NegocioPublico | null>(null);
   const [suspendido, setSuspendido] = useState(false);
   const [mensajeSuspension, setMensajeSuspension] = useState<string | undefined>(undefined);
@@ -101,15 +103,24 @@ export function App() {
   }, []);
 
   // Cuando el negocio está en estado `pausado` o `baja`, bloqueamos toda la web
-  // pública y `/acceso` con la pantalla neutra, dejando libre únicamente `/turno/:token`
-  // (consulta y cancelación, que se completará en el Paso 7).
-  if (!loading && suspendido && !esRutaAutogestionTurno()) {
+  // pública, `/acceso` y `/panel` con la pantalla neutra, dejando libre únicamente
+  // `/turno/:token` (consulta y cancelación, que se completará en el Paso 7).
+  if (!loading && suspendido && !esRutaAutogestionTurno(pathname)) {
     return <SitioSuspendido mensaje={mensajeSuspension} />;
   }
 
   // Vista oculta `/acceso` (sin enlaces visibles desde el sitio público)
-  if (!loading && !error && !suspendido && esRutaAccesoOculto()) {
+  if (!loading && !error && !suspendido && esRutaAccesoOculto(pathname)) {
     return <AccesoPage />;
+  }
+
+  // Panel interno protegido `/panel` y sub-rutas `/panel/*`
+  if (!loading && !error && !suspendido && esRutaPanelInterno(pathname)) {
+    return (
+      <ProtectedRoute>
+        {(usuario, onLogout) => <PanelLayout usuario={usuario} onLogout={onLogout} />}
+      </ProtectedRoute>
+    );
   }
 
   return (
@@ -180,7 +191,7 @@ export function App() {
             </div>
           )}
 
-          {!loading && suspendido && esRutaAutogestionTurno() && (
+          {!loading && suspendido && esRutaAutogestionTurno(pathname) && (
             <div
               className="rounded-xl border p-4 text-sm"
               style={{ borderColor: 'var(--color-brand-border)' }}

@@ -5,6 +5,7 @@ import {
 } from '../../../shared/schemas/auth';
 import { TurnstileWidget } from '../../components/TurnstileWidget';
 import { currentSiteConfig } from '../../config/siteConfig';
+import { navigate } from '../../lib/router';
 
 interface AuthMeResponse {
   ok: boolean;
@@ -19,8 +20,6 @@ interface AuthLoginResponse {
 }
 
 export function AccesoPage() {
-  const [usuarioSesion, setUsuarioSesion] =
-    useState<UsuarioAutenticadoPublico | null>(null);
   const [verificandoSesion, setVerificandoSesion] = useState(true);
 
   const [correo, setCorreo] = useState('');
@@ -30,7 +29,6 @@ export function AccesoPage() {
   const [turnstileResetCounter, setTurnstileResetCounter] = useState(0);
 
   const [enviando, setEnviando] = useState(false);
-  const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,20 +45,16 @@ export function AccesoPage() {
         });
 
         if (!response.ok) {
-          setUsuarioSesion(null);
           return;
         }
 
         const data = (await response.json()) as AuthMeResponse;
         if (data.ok && data.usuario) {
-          setUsuarioSesion(data.usuario);
-        } else {
-          setUsuarioSesion(null);
+          navigate('/panel', { replace: true });
+          return;
         }
       } catch {
-        if (!controller.signal.aborted) {
-          setUsuarioSesion(null);
-        }
+        // Sin sesión previa activa; permanecer en formulario /acceso
       } finally {
         if (!controller.signal.aborted) {
           setVerificandoSesion(false);
@@ -114,34 +108,12 @@ export function AccesoPage() {
       }
 
       setContrasena('');
-      setUsuarioSesion(data.usuario);
+      navigate('/panel', { replace: true });
     } catch {
       setErrorForm('No se pudo conectar con el servidor. Intentá nuevamente.');
       setTurnstileResetCounter((prev) => prev + 1);
     } finally {
       setEnviando(false);
-    }
-  }
-
-  async function handleLogout() {
-    try {
-      setCerrandoSesion(true);
-      setErrorForm(null);
-
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-      });
-
-      setUsuarioSesion(null);
-      setContrasena('');
-      setTurnstileToken('');
-      setTurnstileResetCounter((prev) => prev + 1);
-    } catch {
-      setErrorForm('Error al cerrar la sesión. Intentá nuevamente.');
-    } finally {
-      setCerrandoSesion(false);
     }
   }
 
@@ -181,88 +153,6 @@ export function AccesoPage() {
               >
                 Verificando sesión...
               </p>
-            </div>
-          ) : usuarioSesion ? (
-            <div className="space-y-5">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                <p className="font-semibold">Sesión activa verificada</p>
-                <p className="mt-1 text-xs text-emerald-800">
-                  Autenticado mediante cookie segura <code>HttpOnly</code>.
-                </p>
-              </div>
-
-              <dl className="space-y-3 text-sm">
-                <div
-                  className="rounded-xl border p-3"
-                  style={{ borderColor: 'var(--color-brand-border)' }}
-                >
-                  <dt
-                    className="text-xs font-medium"
-                    style={{ color: 'var(--color-brand-text-muted)' }}
-                  >
-                    Usuario
-                  </dt>
-                  <dd className="mt-0.5 font-semibold">
-                    {usuarioSesion.nombre} {usuarioSesion.apellido}
-                  </dd>
-                  <dd
-                    className="text-xs"
-                    style={{ color: 'var(--color-brand-text-muted)' }}
-                  >
-                    {usuarioSesion.correo}
-                  </dd>
-                </div>
-
-                <div
-                  className="flex items-center justify-between rounded-xl border p-3"
-                  style={{ borderColor: 'var(--color-brand-border)' }}
-                >
-                  <div>
-                    <dt
-                      className="text-xs font-medium"
-                      style={{ color: 'var(--color-brand-text-muted)' }}
-                    >
-                      Rol asignado
-                    </dt>
-                    <dd className="mt-0.5 font-semibold capitalize">
-                      {usuarioSesion.rol}
-                    </dd>
-                  </div>
-                  {usuarioSesion.es_peluquero && (
-                    <span
-                      className="rounded-full px-2.5 py-1 text-xs font-semibold"
-                      style={{
-                        backgroundColor: 'var(--color-brand-accent)',
-                        color: 'var(--color-brand-accent-fg)',
-                      }}
-                    >
-                      Peluquero activo
-                    </span>
-                  )}
-                </div>
-              </dl>
-
-              {errorForm && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-                >
-                  {errorForm}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                disabled={cerrandoSesion}
-                className="w-full cursor-pointer rounded-xl border px-4 py-3 text-sm font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                style={{
-                  borderColor: 'var(--color-brand-border)',
-                  color: 'var(--color-brand-text)',
-                }}
-              >
-                {cerrandoSesion ? 'Cerrando sesión...' : 'Cerrar sesión'}
-              </button>
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
