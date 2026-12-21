@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { handle } from 'hono/cloudflare-pages';
 import { tenantResolver } from './middlewares/tenantResolver';
 import { tenantStatusGuard } from './middlewares/tenantStatusGuard';
+import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
 import { publicNegocioRoutes } from './routes/publicNegocio';
 import type { ApiEnv } from './types';
@@ -18,6 +19,8 @@ app.route('/public/negocio', publicNegocioRoutes);
 app.use('/public/turnos', tenantResolver, tenantStatusGuard);
 app.use('/public/turnos/*', tenantResolver, tenantStatusGuard);
 app.use('/auth/*', tenantResolver, tenantStatusGuard);
+
+app.route('/auth', authRoutes);
 
 app.notFound((c) =>
   c.json(

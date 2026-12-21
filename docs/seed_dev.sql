@@ -57,8 +57,10 @@ BEGIN
     estado_suscripcion = EXCLUDED.estado_suscripcion
   RETURNING id INTO v_negocio_id;
 
-  -- 2. Insertar usuario admin mixto (rol = 'admin', es_peluquero = true) si no existe
-  -- Nota: En el Paso 2.1 se reemplazará el contrasena_hash por el hash PBKDF2/Web Crypto definitivo.
+  -- 2. Insertar o actualizar hash del usuario admin mixto (rol = 'admin', es_peluquero = true)
+  -- Credenciales de prueba local:
+  --   Correo:     admin@peluqueriademo.com.ar
+  --   Contraseña: AdminDemo123!
   IF NOT EXISTS (
     SELECT 1
     FROM usuarios
@@ -80,11 +82,17 @@ BEGIN
       'Lucas',
       'Demo',
       'admin@peluqueriademo.com.ar',
-      'pendiente_hash_paso_2_1',
+      'pbkdf2_sha256$100000$3KKpU6Z4tXXGwn-y0m2Wpw$kMwg7u2A56aZTwn8ddth8ZY-u36ALz61BBYZjOb_Guc',
       'admin',
       true,
       true
     );
+  ELSE
+    UPDATE usuarios
+    SET contrasena_hash = 'pbkdf2_sha256$100000$3KKpU6Z4tXXGwn-y0m2Wpw$kMwg7u2A56aZTwn8ddth8ZY-u36ALz61BBYZjOb_Guc'
+    WHERE negocio_id = v_negocio_id
+      AND lower(correo) = 'admin@peluqueriademo.com.ar'
+      AND eliminado_el IS NULL;
   END IF;
 END $$;
 
