@@ -14,6 +14,27 @@ const INPUT_BRAND_STYLE: CSSProperties = {
   ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
 };
 
+const SECONDARY_ACTION_STYLE: CSSProperties = {
+  backgroundColor: 'var(--color-brand-bg)',
+  borderColor: 'var(--color-brand-border)',
+  color: 'var(--color-brand-text)',
+};
+
+function obtenerUrlHttpValida(raw: string): string | null {
+  const limpio = raw.trim();
+  if (!limpio) {
+    return null;
+  }
+  try {
+    const parsed = new URL(limpio);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface NegocioFormCardProps {
   negocio: NegocioConfigAdminItem;
   onGuardado: (negocioActualizado: NegocioConfigAdminItem) => void;
@@ -41,6 +62,19 @@ export function NegocioFormCard({
 
   const [guardando, setGuardando] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
+
+  const direccionLimpia = direccion.trim();
+  const urlMapsValida = obtenerUrlHttpValida(urlGoogleMaps);
+
+  function handleGenerarUrlDesdeDireccion() {
+    if (!direccionLimpia) {
+      return;
+    }
+    const generada = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccionLimpia)}`;
+    setUrlGoogleMaps(generada);
+    setErrorFormulario(null);
+    onCambioCampo();
+  }
 
   function handleRestablecer() {
     setDireccion(negocio.direccion ?? '');
@@ -165,12 +199,49 @@ export function NegocioFormCard({
               id="negocio-maps"
               type="url"
               value={urlGoogleMaps}
-              onChange={(e) => setUrlGoogleMaps(e.target.value)}
+              onChange={(e) => {
+                setUrlGoogleMaps(e.target.value);
+                if (errorFormulario) {
+                  setErrorFormulario(null);
+                }
+              }}
               disabled={guardando}
               placeholder="https://maps.google.com/?q=..."
               className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
               style={INPUT_BRAND_STYLE}
             />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={guardando || !direccionLimpia}
+                onClick={handleGenerarUrlDesdeDireccion}
+                className="cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                style={SECONDARY_ACTION_STYLE}
+              >
+                Generar desde dirección
+              </button>
+
+              {urlMapsValida ? (
+                <a
+                  href={urlMapsValida}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:opacity-85"
+                  style={SECONDARY_ACTION_STYLE}
+                >
+                  Probar en Maps ↗
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="rounded-lg border px-2.5 py-1 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  style={SECONDARY_ACTION_STYLE}
+                >
+                  Probar en Maps ↗
+                </button>
+              )}
+            </div>
           </div>
 
           <div>

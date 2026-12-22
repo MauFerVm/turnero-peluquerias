@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PublicFooter } from './components/PublicFooter';
 import { SitioSuspendido } from './components/SitioSuspendido';
 import { currentSiteConfig } from './config/siteConfig';
 import { PanelLayout } from './features/admin-panel/PanelLayout';
@@ -124,8 +125,9 @@ export function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-4 py-10">
-      <section
+    <div className="flex min-h-screen flex-col">
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12">
+        <section
         className="overflow-hidden rounded-2xl border shadow-sm"
         style={{
           backgroundColor: 'var(--color-brand-surface)',
@@ -264,8 +266,13 @@ export function App() {
               </div>
             </dl>
           )}
-        </div>
-      </section>
-    </main>
+          </div>
+        </section>
+      </main>
+
+      {!esRutaAutogestionTurno(pathname) && (
+        <PublicFooter nombreLocal={negocio?.nombre_comercial} />
+      )}
+    </div>
   );
 }

@@ -38,14 +38,196 @@
   --status-warning-text: light-dark(#92400e, #fde68a);
 }
 
+/* Scrollbar fina adaptable al tema en navegadores modernos + fallback WebKit */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(
+      in srgb,
+      var(--color-brand-text-muted) 35%,
+      transparent
+    )
+    transparent;
+}
+
+@supports not (scrollbar-width: thin) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(
+      in srgb,
+      var(--color-brand-text-muted) 35%,
+      transparent
+    );
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(
+      in srgb,
+      var(--color-brand-text-muted) 55%,
+      transparent
+    );
+  }
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--color-brand-bg);
   color: var(--color-brand-text);
 }
 
+/* Consistencia claro/oscuro para controles nativos (date, time, select y autofill) */
+input,
+select,
+textarea {
+  color-scheme: inherit;
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--color-brand-text-muted);
   opacity: 0.7;
+}
+
+select option {
+  background-color: var(--color-brand-surface);
+  color: var(--color-brand-text);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-brand-text);
+  box-shadow: 0 0 0 1000px var(--color-brand-surface) inset;
+  transition: background-color 600000s ease-in-out 0s;
+}
+
+/* Primitivas visuales reutilizables basadas en tokens de tema (sobreescribibles con utilidades Tailwind) */
+@layer components {
+  .ui-card {
+    border-radius: 1rem;
+    border: 1px solid var(--color-brand-border);
+    background-color: var(--color-brand-surface);
+  }
+
+  .ui-label {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: var(--color-brand-text-muted);
+  }
+
+  .ui-input {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-brand-border);
+    background-color: var(--color-brand-surface);
+    color: var(--color-brand-text);
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    outline: none;
+    transition:
+      box-shadow 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .ui-input:focus {
+    box-shadow: 0 0 0 2px var(--color-brand-accent);
+  }
+
+  .ui-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .ui-btn-primary {
+    cursor: pointer;
+    border-radius: 0.75rem;
+    background-color: var(--color-brand-primary);
+    color: var(--color-brand-primary-fg);
+    padding: 0.625rem 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    transition: opacity 150ms ease;
+  }
+
+  .ui-btn-primary:hover:not(:disabled) {
+    opacity: 0.95;
+  }
+
+  .ui-btn-primary:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .ui-btn-secondary {
+    cursor: pointer;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-brand-border);
+    background-color: var(--color-brand-surface);
+    color: var(--color-brand-text);
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    transition: opacity 150ms ease;
+  }
+
+  .ui-btn-secondary:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+
+  .ui-btn-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .ui-alert-error {
+    border-radius: 0.75rem;
+    border: 1px solid var(--status-error-border);
+    background-color: var(--status-error-bg);
+    color: var(--status-error-text);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .ui-alert-success {
+    border-radius: 0.75rem;
+    border: 1px solid var(--status-success-border);
+    background-color: var(--status-success-bg);
+    color: var(--status-success-text);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .ui-alert-warning {
+    border-radius: 0.75rem;
+    border: 1px solid var(--status-warning-border);
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning-text);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
 }

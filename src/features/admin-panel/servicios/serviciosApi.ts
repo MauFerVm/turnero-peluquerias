@@ -3,6 +3,13 @@ import type {
   CrearServicioInput,
   ServicioItem,
 } from '../../../../shared/schemas/servicios';
+import {
+  type ApiCallResult,
+  apiGet,
+  apiMutate,
+} from '../../../lib/apiClient';
+
+export type { ApiCallResult };
 
 interface ListarServiciosResponse {
   ok: boolean;
@@ -18,127 +25,69 @@ interface MutarServicioResponse {
   error?: string;
 }
 
-export type ApiCallResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
-
-export async function listarServiciosApi(
+export function listarServiciosApi(
   signal?: AbortSignal,
 ): Promise<ServicioItem[]> {
-  const response = await fetch('/api/admin/servicios', {
-    method: 'GET',
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-    signal,
-  });
-
-  const data = (await response.json()) as ListarServiciosResponse;
-  if (!response.ok || !data.ok || !data.servicios) {
-    throw new Error(data.error ?? `Error HTTP ${response.status}`);
-  }
-
-  return data.servicios;
+  return apiGet<ListarServiciosResponse, ServicioItem[]>(
+    '/api/admin/servicios',
+    {
+      signal,
+      extract: (res) => res.servicios,
+    },
+  );
 }
 
-export async function crearServicioApi(
-  payload: CrearServicioInput,
-): Promise<
+export function crearServicioApi(payload: CrearServicioInput): Promise<
   ApiCallResult<{
     servicio: ServicioItem;
     vinculadoAutomaticamente: boolean;
   }>
 > {
-  try {
-    const response = await fetch('/api/admin/servicios', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = (await response.json()) as MutarServicioResponse;
-    if (!response.ok || !data.ok || !data.servicio) {
-      return {
-        ok: false,
-        error: data.error ?? 'No se pudo crear el servicio.',
-      };
-    }
-
-    return {
-      ok: true,
-      data: {
-        servicio: data.servicio,
-        vinculadoAutomaticamente: Boolean(data.vinculado_automaticamente),
-      },
-    };
-  } catch {
-    return {
-      ok: false,
-      error: 'No se pudo conectar con el servidor. Intentá nuevamente.',
-    };
-  }
+  return apiMutate<
+    MutarServicioResponse,
+    { servicio: ServicioItem; vinculadoAutomaticamente: boolean }
+  >('/api/admin/servicios', {
+    method: 'POST',
+    body: payload,
+    extract: (res) =>
+      res.servicio
+        ? {
+            servicio: res.servicio,
+            vinculadoAutomaticamente: Boolean(res.vinculado_automaticamente),
+          }
+        : undefined,
+    fallbackError: 'No se pudo crear el servicio.',
+  });
 }
 
-export async function actualizarServicioApi(
+export function actualizarServicioApi(
   servicioId: string,
   payload: ActualizarServicioInput,
   fallbackError = 'No se pudo actualizar el servicio.',
   networkError = 'No se pudo conectar con el servidor. Intentá nuevamente.',
 ): Promise<ApiCallResult<ServicioItem>> {
-  try {
-    const response = await fetch(`/api/admin/servicios/${servicioId}`, {
+  return apiMutate<MutarServicioResponse, ServicioItem>(
+    `/api/admin/servicios/${servicioId}`,
+    {
       method: 'PATCH',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const data = (await response.json()) as MutarServicioResponse;
-    if (!response.ok || !data.ok || !data.servicio) {
-      return {
-        ok: false,
-        error: data.error ?? fallbackError,
-      };
-    }
-
-    return { ok: true, data: data.servicio };
-  } catch {
-    return {
-      ok: false,
-      error: networkError,
-    };
-  }
+      body: payload,
+      extract: (res) => res.servicio,
+      fallbackError,
+      networkError,
+    },
+  );
 }
 
-export async function eliminarServicioApi(
+export function eliminarServicioApi(
   servicioId: string,
 ): Promise<ApiCallResult<true>> {
-  try {
-    const response = await fetch(`/api/admin/servicios/${servicioId}`, {
+  return apiMutate<MutarServicioResponse, true>(
+    `/api/admin/servicios/${servicioId}`,
+    {
       method: 'DELETE',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-
-    const data = (await response.json()) as MutarServicioResponse;
-    if (!response.ok || !data.ok) {
-      return {
-        ok: false,
-        error: data.error ?? 'No se pudo eliminar el servicio.',
-      };
-    }
-
-    return { ok: true, data: true };
-  } catch {
-    return {
-      ok: false,
-      error: 'Error de conexión al eliminar el servicio.',
-    };
-  }
+      extract: () => true,
+      fallbackError: 'No se pudo eliminar el servicio.',
+      networkError: 'Error de conexión al eliminar el servicio.',
+    },
+  );
 }

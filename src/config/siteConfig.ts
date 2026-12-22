@@ -22,9 +22,26 @@ export interface SiteConfig {
   nombreComercial: string;
   eslogan: string;
   logoUrl: string;
+  faviconUrl?: string;
   colorScheme: SiteColorScheme;
   colores: SiteThemeColors;
 }
+
+export interface PlatformFooterCredit {
+  texto: string;
+  url?: string;
+}
+
+export const DEFAULT_FAVICON_URL = '/favicon.svg';
+
+/**
+ * Crédito opcional mostrado en el pie de página de la vista pública (`/`).
+ * Si se define `url` (`https://...`), el crédito se renderiza como enlace externo;
+ * si se asigna `null`, se oculta.
+ */
+export const PLATFORM_FOOTER_CREDIT: PlatformFooterCredit | null = {
+  texto: 'Creado por Diseño Simple · Mauricio F. Flores',
+};
 
 export const DEMO_DEV_SUBDOMINIO = 'demo.turnero.local';
 
@@ -100,8 +117,45 @@ export function resolveSiteConfig(
   return DOMAIN_SITE_CONFIG_MAP[hostNormalizado] ?? DEFAULT_SITE_CONFIG;
 }
 
+function inferirMimeTypeIcono(href: string): string | null {
+  const limpio = href.split('?')[0]?.toLowerCase() ?? '';
+  if (limpio.endsWith('.svg')) {
+    return 'image/svg+xml';
+  }
+  if (limpio.endsWith('.png')) {
+    return 'image/png';
+  }
+  if (limpio.endsWith('.ico')) {
+    return 'image/x-icon';
+  }
+  return null;
+}
+
+function actualizarLinkIcono(
+  rel: 'icon' | 'apple-touch-icon',
+  href: string,
+): void {
+  let link = document.head.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = rel;
+    document.head.appendChild(link);
+  }
+
+  link.href = href;
+
+  if (rel === 'icon') {
+    const mimeType = inferirMimeTypeIcono(href);
+    if (mimeType) {
+      link.type = mimeType;
+    } else {
+      link.removeAttribute('type');
+    }
+  }
+}
+
 /**
- * Inyecta `color-scheme`, variables CSS de marca en `:root` y actualiza `document.title`
+ * Inyecta `color-scheme`, variables CSS de marca en `:root`, título y favicon
  * de forma síncrona antes del primer render de React (0 ms, sin FOUC).
  */
 export function applySiteTheme(config: SiteConfig): void {
@@ -122,6 +176,10 @@ export function applySiteTheme(config: SiteConfig): void {
   rootStyle.setProperty('--color-brand-border', config.colores.border);
 
   document.title = config.nombreComercial;
+
+  const iconHref = config.faviconUrl?.trim() || DEFAULT_FAVICON_URL;
+  actualizarLinkIcono('icon', iconHref);
+  actualizarLinkIcono('apple-touch-icon', iconHref);
 }
 
 export const currentSiteConfig: SiteConfig = resolveSiteConfig();
