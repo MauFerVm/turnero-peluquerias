@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { UsuarioAutenticadoPublico } from '../../../shared/schemas/auth';
 import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate, usePathname } from '../../lib/router';
+import { DatosNegocioSection } from './DatosNegocioSection';
 import { EquipoSection } from './EquipoSection';
 import { ServiciosSection } from './ServiciosSection';
 
@@ -395,6 +396,8 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
               usuarioActual={usuarioPerfil}
               onUsuarioActualizado={setUsuarioPerfil}
             />
+          ) : seccionActual.id === 'negocio' ? (
+            <DatosNegocioSection />
           ) : (
             <section
               className="rounded-2xl border p-6 shadow-sm"

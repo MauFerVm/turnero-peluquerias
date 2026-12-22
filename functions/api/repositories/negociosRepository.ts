@@ -1,5 +1,6 @@
-import { getSupabaseAdminClient, type SupabaseEnv } from './supabaseClient';
+import type { ActualizarNegocioInput } from '../../../shared/schemas/negocio';
 import type { NegocioTenant } from '../types';
+import { getSupabaseAdminClient, type SupabaseEnv } from './supabaseClient';
 
 const TENANT_SELECT_COLUMNS = [
   'id',
@@ -64,4 +65,78 @@ export async function buscarNegocioPorHost(
   }
 
   return null;
+}
+
+export async function obtenerNegocioActivoPorId(
+  env: SupabaseEnv,
+  negocioId: string,
+): Promise<NegocioTenant | null> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('negocios')
+    .select(TENANT_SELECT_COLUMNS)
+    .eq('id', negocioId)
+    .neq('estado_suscripcion', 'baja')
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Error al consultar datos del negocio: ${error.message}`);
+  }
+
+  if (!data) {
+    return null;
+  }
+
+  return data as unknown as NegocioTenant;
+}
+
+export async function actualizarDatosNegocioPorId(
+  env: SupabaseEnv,
+  negocioId: string,
+  patch: ActualizarNegocioInput,
+): Promise<NegocioTenant | null> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const camposActualizar: Record<string, unknown> = {};
+  if (patch.direccion !== undefined) {
+    camposActualizar.direccion = patch.direccion;
+  }
+  if (patch.url_google_maps !== undefined) {
+    camposActualizar.url_google_maps = patch.url_google_maps;
+  }
+  if (patch.whatsapp !== undefined) {
+    camposActualizar.whatsapp = patch.whatsapp;
+  }
+  if (patch.instagram !== undefined) {
+    camposActualizar.instagram = patch.instagram;
+  }
+  if (patch.facebook !== undefined) {
+    camposActualizar.facebook = patch.facebook;
+  }
+  if (patch.correo_contacto !== undefined) {
+    camposActualizar.correo_contacto = patch.correo_contacto;
+  }
+  if (patch.margen_cancelacion_horas !== undefined) {
+    camposActualizar.margen_cancelacion_horas = patch.margen_cancelacion_horas;
+  }
+
+  const { data, error } = await supabase
+    .from('negocios')
+    .update(camposActualizar)
+    .eq('id', negocioId)
+    .neq('estado_suscripcion', 'baja')
+    .select(TENANT_SELECT_COLUMNS)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Error al actualizar datos del negocio: ${error.message}`);
+  }
+
+  if (!data) {
+    return null;
+  }
+
+  return data as unknown as NegocioTenant;
 }
