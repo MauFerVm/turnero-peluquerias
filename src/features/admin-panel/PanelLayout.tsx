@@ -4,6 +4,7 @@ import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate, usePathname } from '../../lib/router';
 import { DatosNegocioSection } from './DatosNegocioSection';
 import { EquipoSection } from './EquipoSection';
+import { HorariosSection } from './HorariosSection';
 import { ServiciosSection } from './ServiciosSection';
 
 interface PanelMenuItem {
@@ -389,7 +390,9 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
             </span>
           </header>
 
-          {seccionActual.id === 'servicios' ? (
+          {seccionActual.id === 'horarios' ? (
+            <HorariosSection />
+          ) : seccionActual.id === 'servicios' ? (
             <ServiciosSection />
           ) : seccionActual.id === 'equipo' ? (
             <EquipoSection

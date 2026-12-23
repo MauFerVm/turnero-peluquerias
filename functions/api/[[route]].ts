@@ -5,6 +5,7 @@ import { rbacGuard } from './middlewares/rbacGuard';
 import { tenantResolver } from './middlewares/tenantResolver';
 import { tenantStatusGuard } from './middlewares/tenantStatusGuard';
 import { adminEquipoRoutes } from './routes/adminEquipo';
+import { adminHorariosRoutes } from './routes/adminHorarios';
 import { adminNegocioRoutes } from './routes/adminNegocio';
 import { adminServiciosRoutes } from './routes/adminServicios';
 import { authRoutes } from './routes/auth';
@@ -49,6 +50,7 @@ app.route('/auth', authRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
 app.route('/admin/negocio', adminNegocioRoutes);
+app.route('/admin/horarios', adminHorariosRoutes);
 
 app.notFound((c) =>
   c.json(

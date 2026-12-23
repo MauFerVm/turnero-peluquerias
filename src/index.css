@@ -161,17 +161,37 @@ select:-webkit-autofill {
   .ui-btn-primary {
     cursor: pointer;
     border-radius: 0.75rem;
-    background-color: var(--color-brand-primary);
+    border: 1px solid
+      color-mix(
+        in srgb,
+        var(--color-brand-primary) 62%,
+        var(--color-brand-primary-fg) 38%
+      );
+    background-color: light-dark(
+      color-mix(
+        in srgb,
+        var(--color-brand-primary) 92%,
+        var(--color-brand-primary-fg) 8%
+      ),
+      color-mix(
+        in srgb,
+        var(--color-brand-primary) 82%,
+        var(--color-brand-primary-fg) 18%
+      )
+    );
     color: var(--color-brand-primary-fg);
     padding: 0.625rem 1.25rem;
     font-size: 0.875rem;
     line-height: 1.25rem;
     font-weight: 600;
-    transition: opacity 150ms ease;
+    transition:
+      opacity 150ms ease,
+      border-color 150ms ease;
   }
 
   .ui-btn-primary:hover:not(:disabled) {
     opacity: 0.95;
+    border-color: var(--color-brand-accent);
   }
 
   .ui-btn-primary:disabled {
