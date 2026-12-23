@@ -4,6 +4,7 @@ import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate, usePathname } from '../../lib/router';
 import { DatosNegocioSection } from './DatosNegocioSection';
 import { EquipoSection } from './EquipoSection';
+import { ExcepcionesPanel } from './horarios/ExcepcionesPanel';
 import { HorariosSection } from './HorariosSection';
 import { ServiciosSection } from './ServiciosSection';
 
@@ -392,6 +393,8 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
 
           {seccionActual.id === 'horarios' ? (
             <HorariosSection />
+          ) : seccionActual.id === 'excepciones' ? (
+            <ExcepcionesPanel />
           ) : seccionActual.id === 'servicios' ? (
             <ServiciosSection />
           ) : seccionActual.id === 'equipo' ? (

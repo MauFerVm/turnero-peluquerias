@@ -1,10 +1,12 @@
-import type {
-  CrearExcepcionAgendaInput,
-  CrearExcepcionResultadoData,
-  ExcepcionAgendaItem,
-  ExcepcionesAdminListData,
-  ListarExcepcionesQueryInput,
-  TurnoComprometidoItem,
+import {
+  buscarExcepcionVigentesSolapada,
+  construirMensajeExcepcionSolapada,
+  type CrearExcepcionAgendaInput,
+  type CrearExcepcionResultadoData,
+  type ExcepcionAgendaItem,
+  type ExcepcionesAdminListData,
+  type ListarExcepcionesQueryInput,
+  type TurnoComprometidoItem,
 } from '../../../shared/schemas/excepciones';
 import type { PeluqueroActivoResumen } from '../../../shared/schemas/horarios';
 import {
@@ -14,6 +16,7 @@ import {
   eliminarExcepcionFisicaCompensacion,
   insertarExcepcionAgenda,
   listarExcepcionesAgendaActivas,
+  listarExcepcionesEnRangoFechas,
 } from '../repositories/excepcionesRepository';
 import {
   buscarTurnosConfirmadosEnRangoUtc,
@@ -277,6 +280,18 @@ export async function crearExcepcionAdmin(
   if (input.fecha_fin < hoyCordoba) {
     throw new ExcepcionValidacionNegocioError(
       'No se pueden registrar excepciones para fechas que ya finalizaron.',
+    );
+  }
+
+  const vigentesEnRango = await listarExcepcionesEnRangoFechas(env, {
+    negocioId: auth.negocioId,
+    fechaInicio: input.fecha_inicio,
+    fechaFin: input.fecha_fin,
+  });
+  const excepcionSolapada = buscarExcepcionVigentesSolapada(input, vigentesEnRango);
+  if (excepcionSolapada) {
+    throw new ExcepcionValidacionNegocioError(
+      construirMensajeExcepcionSolapada(input, excepcionSolapada),
     );
   }
 

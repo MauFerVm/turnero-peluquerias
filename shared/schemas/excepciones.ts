@@ -187,3 +187,88 @@ export interface CrearExcepcionResultadoData {
   turnos_cancelados_count: number;
   turnos_cancelados: TurnoComprometidoItem[];
 }
+
+export interface RangoExcepcionComparable {
+  peluquero_id: string | null;
+  fecha_inicio: string;
+  fecha_fin: string;
+  hora_inicio: string | null;
+  hora_fin: string | null;
+  motivo?: string | null;
+}
+
+function fechaIsoADdMmYyyy(fechaIso: string): string {
+  const [anio, mes, dia] = fechaIso.split('-');
+  return anio && mes && dia ? `${dia}/${mes}/${anio}` : fechaIso;
+}
+
+/**
+ * Busca si ya existe una excepción vigente que se solape en fechas y horario
+ * (considerando `null`/`null` como `00:00–24:00`) para el mismo alcance:
+ * - mismo `peluquero_id` (o `null` con `null`), o
+ * - un cierre global (`existente.peluquero_id === null`) que ya cubre el tramo de una individual.
+ */
+export function buscarExcepcionVigentesSolapada<T extends RangoExcepcionComparable>(
+  nueva: RangoExcepcionComparable,
+  existentes: readonly T[],
+): T | null {
+  const nuevoInicioMin = nueva.hora_inicio ? horaAMinutos(nueva.hora_inicio) : 0;
+  const nuevoFinMin = nueva.hora_fin ? horaAMinutos(nueva.hora_fin) : 24 * 60;
+
+  for (const existente of existentes) {
+    const alcanceSolapa =
+      existente.peluquero_id === null ||
+      existente.peluquero_id === nueva.peluquero_id;
+    if (!alcanceSolapa) {
+      continue;
+    }
+
+    const fechasSolapan =
+      nueva.fecha_inicio <= existente.fecha_fin &&
+      existente.fecha_inicio <= nueva.fecha_fin;
+    if (!fechasSolapan) {
+      continue;
+    }
+
+    const existInicioMin = existente.hora_inicio
+      ? horaAMinutos(existente.hora_inicio)
+      : 0;
+    const existFinMin = existente.hora_fin
+      ? horaAMinutos(existente.hora_fin)
+      : 24 * 60;
+
+    if (nuevoInicioMin < existFinMin && existInicioMin < nuevoFinMin) {
+      return existente;
+    }
+  }
+
+  return null;
+}
+
+/** Construye un mensaje legible indicando fechas y horario de la excepción ya registrada. */
+export function construirMensajeExcepcionSolapada(
+  nueva: RangoExcepcionComparable,
+  existente: RangoExcepcionComparable,
+): string {
+  const fechasTxt =
+    existente.fecha_inicio === existente.fecha_fin
+      ? fechaIsoADdMmYyyy(existente.fecha_inicio)
+      : `del ${fechaIsoADdMmYyyy(existente.fecha_inicio)} al ${fechaIsoADdMmYyyy(existente.fecha_fin)}`;
+
+  const horarioTxt =
+    existente.hora_inicio && existente.hora_fin
+      ? `de ${existente.hora_inicio} a ${existente.hora_fin} hs`
+      : 'día completo';
+
+  const motivoTxt = existente.motivo ? ` — "${existente.motivo}"` : '';
+
+  if (existente.peluquero_id === null && nueva.peluquero_id !== null) {
+    return `Ya existe un cierre general del local que se solapa con ese tramo (${fechasTxt}, ${horarioTxt}${motivoTxt}).`;
+  }
+
+  if (existente.peluquero_id === null) {
+    return `Ya existe una excepción general del local en ese rango (${fechasTxt}, ${horarioTxt}${motivoTxt}). Levantala primero si necesitás modificarla.`;
+  }
+
+  return `El profesional ya tiene una excepción registrada que se solapa con ese rango (${fechasTxt}, ${horarioTxt}${motivoTxt}). Levantala primero si necesitás modificarla.`;
+}

@@ -76,6 +76,35 @@ export async function listarExcepcionesAgendaActivas(
   return ((data ?? []) as unknown as ExcepcionAgendaRow[]).map(mapearExcepcionRow);
 }
 
+export async function listarExcepcionesEnRangoFechas(
+  env: SupabaseEnv,
+  params: {
+    negocioId: string;
+    fechaInicio: string;
+    fechaFin: string;
+  },
+): Promise<ExcepcionAgendaRow[]> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('excepciones_agenda')
+    .select(EXCEPCION_SELECT_COLUMNS)
+    .eq('negocio_id', params.negocioId)
+    .is('eliminado_el', null)
+    .lte('fecha_inicio', params.fechaFin)
+    .gte('fecha_fin', params.fechaInicio)
+    .order('fecha_inicio', { ascending: true })
+    .order('hora_inicio', { ascending: true, nullsFirst: true });
+
+  if (error) {
+    throw new Error(
+      `Error al verificar excepciones existentes: ${error.message}`,
+    );
+  }
+
+  return ((data ?? []) as unknown as ExcepcionAgendaRow[]).map(mapearExcepcionRow);
+}
+
 export async function buscarExcepcionActivaPorId(
   env: SupabaseEnv,
   negocioId: string,
