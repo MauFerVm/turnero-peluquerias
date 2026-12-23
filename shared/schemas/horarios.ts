@@ -128,9 +128,36 @@ export interface PeluqueroActivoResumen {
   apellido: string;
 }
 
+/** Ajuste aplicado a un integrante del equipo tras achicar el horario del local (Paso 4.2). */
+export interface AjusteRecortePeluquero {
+  peluquero_id: string;
+  nombre: string;
+  apellido: string;
+  franjas_recortadas: number;
+  franjas_eliminadas: number;
+  dias_afectados: DiaSemana[];
+}
+
+export interface ResumenRecorteCascada {
+  peluqueros_afectados: AjusteRecortePeluquero[];
+  total_recortadas: number;
+  total_eliminadas: number;
+}
+
 export interface HorariosNegocioAdminData {
   franjas: FranjaHorariaItem[];
   peluqueros_activos_count: number;
   es_peluquero_unico: boolean;
   peluquero_unico: PeluqueroActivoResumen | null;
+  /** Listado de profesionales activos (para las pestañas por peluquero con 2 o más). */
+  peluqueros_activos: PeluqueroActivoResumen[];
+  /** Resumen del recorte en cascada aplicado en el PUT (null si no hubo ajustes o en el GET). */
+  recorte_cascada?: ResumenRecorteCascada | null;
+}
+
+export interface HorariosPeluqueroAdminData {
+  peluquero: PeluqueroActivoResumen;
+  franjas: FranjaHorariaItem[];
+  /** Horario vigente del local, usado como rango máximo permitido por día. */
+  franjas_local: FranjaHorariaItem[];
 }

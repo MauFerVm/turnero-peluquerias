@@ -1,16 +1,14 @@
 import {
   DIAS_SEMANA_ORDEN_UI,
   type DiaSemana,
-  horaAMinutos,
   NOMBRES_DIA_SEMANA,
 } from '../../../../shared/schemas/horarios';
+import {
+  esFranjaConConflicto,
+  type FranjaEditableDraft,
+  resumirFranjasDia,
+} from './horariosDraft';
 import { TimePopover24h } from './TimePopover24h';
-
-export interface FranjaEditableDraft {
-  uid: string;
-  hora_inicio: string;
-  hora_fin: string;
-}
 
 const NOMBRES_CORTOS_DIA: Record<DiaSemana, string> = {
   1: 'Lun',
@@ -21,71 +19,16 @@ const NOMBRES_CORTOS_DIA: Record<DiaSemana, string> = {
   6: 'Sáb',
   0: 'Dom',
 };
-
-export function serializarFranjasDia(
-  franjas: ReadonlyArray<{ hora_inicio: string; hora_fin: string }>,
-): string {
-  return franjas.map((f) => `${f.hora_inicio}-${f.hora_fin}`).join(',');
-}
-
-export function validarConflictoDia(
-  dia: DiaSemana,
-  franjas: readonly FranjaEditableDraft[],
-): string | null {
-  for (const f of franjas) {
-    if (horaAMinutos(f.hora_fin) <= horaAMinutos(f.hora_inicio)) {
-      return `En ${NOMBRES_DIA_SEMANA[dia]}, la hora de cierre (${f.hora_fin}) debe ser posterior a la de apertura (${f.hora_inicio}).`;
-    }
-  }
-  const ordenadas = [...franjas].sort(
-    (a, b) => horaAMinutos(a.hora_inicio) - horaAMinutos(b.hora_inicio),
-  );
-  for (let i = 1; i < ordenadas.length; i += 1) {
-    const previa = ordenadas[i - 1]!;
-    const actual = ordenadas[i]!;
-    if (horaAMinutos(actual.hora_inicio) < horaAMinutos(previa.hora_fin)) {
-      return `Las franjas del ${NOMBRES_DIA_SEMANA[dia]} se solapan entre sí (${previa.hora_inicio}–${previa.hora_fin} y ${actual.hora_inicio}–${actual.hora_fin}).`;
-    }
-  }
-  return null;
-}
-
-function resumirFranjasDia(franjas: readonly FranjaEditableDraft[]): string {
-  if (franjas.length === 0) {
-    return 'Cerrado';
-  }
-  return franjas.map((f) => `${f.hora_inicio}–${f.hora_fin}`).join(' · ');
-}
-
-function esFranjaConConflicto(
-  franja: FranjaEditableDraft,
-  todasDelDia: readonly FranjaEditableDraft[],
-): boolean {
-  const inicio = horaAMinutos(franja.hora_inicio);
-  const fin = horaAMinutos(franja.hora_fin);
-  if (fin <= inicio) {
-    return true;
-  }
-
-  return todasDelDia.some((otra) => {
-    if (otra.uid === franja.uid) {
-      return false;
-    }
-    const otraInicio = horaAMinutos(otra.hora_inicio);
-    const otraFin = horaAMinutos(otra.hora_fin);
-    if (otraFin <= otraInicio) {
-      return false;
-    }
-    return inicio < otraFin && otraInicio < fin;
-  });
-}
-
 export interface DiaHorarioRowProps {
   dia: DiaSemana;
   franjas: FranjaEditableDraft[];
   expandido: boolean;
   tieneConflicto: boolean;
   diasCoincidentes: ReadonlySet<DiaSemana>;
+  /** Rango permitido del local para este día (solo en la vista por profesional). */
+  rangoLocalTexto?: string | null;
+  /** Si el local está cerrado ese día no se puede abrir el día del profesional. */
+  localCerrado?: boolean;
   disabled?: boolean;
   onExpandir: (dia: DiaSemana) => void;
   onContraer: () => void;
@@ -108,6 +51,8 @@ export function DiaHorarioRow({
   expandido,
   tieneConflicto,
   diasCoincidentes,
+  rangoLocalTexto = null,
+  localCerrado = false,
   disabled = false,
   onExpandir,
   onContraer,
@@ -165,6 +110,15 @@ export function DiaHorarioRow({
               Conflicto
             </span>
           )}
+
+          {rangoLocalTexto && (
+            <span
+              className="basis-full text-[11px] sm:basis-auto"
+              style={{ color: 'var(--color-brand-text-muted)' }}
+            >
+              Local: {rangoLocalTexto}
+            </span>
+          )}
         </div>
 
         <div>
@@ -183,7 +137,8 @@ export function DiaHorarioRow({
           ) : (
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || localCerrado}
+              title={localCerrado ? 'El local está cerrado este día' : undefined}
               onClick={() => onAbrirDia(dia)}
               className="ui-btn-secondary px-3 py-1.5 text-xs"
             >
@@ -293,6 +248,14 @@ export function DiaHorarioRow({
         className="mt-3.5 space-y-2.5 border-t pt-3.5"
         style={{ borderColor: 'var(--color-brand-border)' }}
       >
+        {rangoLocalTexto && (
+          <p
+            className="text-[11px] font-medium"
+            style={{ color: 'var(--color-brand-text-muted)' }}
+          >
+            Horario permitido del local: {rangoLocalTexto}
+          </p>
+        )}
         {franjas.map((franja, idx) => {
           const conflicto = esFranjaConConflicto(franja, franjas);
 

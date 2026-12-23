@@ -6,16 +6,16 @@ import {
 } from '../../../shared/schemas/horarios';
 import { getSupabaseAdminClient, type SupabaseEnv } from './supabaseClient';
 
-interface HorarioRowRaw {
+export interface HorarioRowRaw {
   id: string;
   dia_semana: number;
   hora_inicio: string;
   hora_fin: string;
 }
 
-const HORARIO_SELECT_COLUMNS = 'id, dia_semana, hora_inicio, hora_fin';
+export const HORARIO_SELECT_COLUMNS = 'id, dia_semana, hora_inicio, hora_fin';
 
-function mapearHorarioRow(row: HorarioRowRaw): FranjaHorariaItem {
+export function mapearHorarioRow(row: HorarioRowRaw): FranjaHorariaItem {
   return {
     id: row.id,
     dia_semana: Number(row.dia_semana) as DiaSemana,
