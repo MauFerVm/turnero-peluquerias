@@ -11,6 +11,7 @@ import { adminNegocioRoutes } from './routes/adminNegocio';
 import { adminServiciosRoutes } from './routes/adminServicios';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { publicDisponibilidadRoutes } from './routes/publicDisponibilidad';
 import { publicNegocioRoutes } from './routes/publicNegocio';
 import type { ApiEnv } from './types';
 
@@ -23,6 +24,8 @@ app.route('/public/negocio', publicNegocioRoutes);
 // - Bloquea reservas nuevas (POST /api/public/turnos), reprogramaciones y login (/api/auth/*)
 // - Deja pasar únicamente consulta (GET /api/public/turnos/:token) y cancelación
 //   (POST /api/public/turnos/:token/cancelar) para turnos existentes.
+app.use('/public/disponibilidad', tenantResolver, tenantStatusGuard);
+app.use('/public/disponibilidad/*', tenantResolver, tenantStatusGuard);
 app.use('/public/turnos', tenantResolver, tenantStatusGuard);
 app.use('/public/turnos/*', tenantResolver, tenantStatusGuard);
 app.use('/auth', tenantResolver, tenantStatusGuard);
@@ -47,6 +50,7 @@ app.use(
   rbacGuard('admin', 'peluquero'),
 );
 
+app.route('/public/disponibilidad', publicDisponibilidadRoutes);
 app.route('/auth', authRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);

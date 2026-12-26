@@ -6,6 +6,14 @@ import {
   obtenerFechaHoraCordoba,
   sumarDiasCalendario,
 } from '../utils/timezone';
+import {
+  asignarPeluqueroOptimo,
+  construirSetBordesTurnos,
+  filtrarSlotsPeluqueroSinHuecosMuertos,
+} from './disponibilidadAdyacencia';
+
+export { asignarPeluqueroOptimo, filtrarSlotsPeluqueroSinHuecosMuertos };
+export type { AsignarPeluqueroOptimoParams } from './disponibilidadAdyacencia';
 
 export const PASO_SLOT_MINUTOS = 15;
 const MINUTOS_POR_DIA = 24 * 60;
@@ -56,6 +64,7 @@ export interface SlotPeluquero {
   hora_fin: string;
   fecha_hora_inicio: string;
   fecha_hora_fin: string;
+  es_adyacente: boolean;
 }
 
 export interface SlotDisponible {
@@ -63,7 +72,9 @@ export interface SlotDisponible {
   hora_fin: string;
   fecha_hora_inicio: string;
   fecha_hora_fin: string;
+  es_adyacente: boolean;
   peluqueros_disponibles_ids: string[];
+  peluquero_recomendado_id: string | null;
 }
 
 export interface DisponibilidadPorPeluquero {
@@ -87,6 +98,12 @@ export interface CalcularDisponibilidadParams {
   turnos?: readonly TurnoOcupadoDisponibilidad[];
   /** Filtro opcional cuando el cliente elige un profesional puntual. */
   peluqueroId?: string | null;
+  /**
+   * Duración en minutos del servicio activo más corto del local (Paso 5.2).
+   * Cuando se informa, activa el filtro anti-huecos muertos ocultando candidatos
+   * que dejen huecos menores a este umbral.
+   */
+  duracionMinimaServicioMinutos?: number | null;
   /** Instante actual de referencia para descartar horarios pasados (por defecto `new Date()`). */
   ahora?: Date | string;
 }
@@ -186,6 +203,7 @@ function generarCandidatosCada15Min(
         hora_fin: minutosAHoraMinuto(fin % MINUTOS_POR_DIA),
         fecha_hora_inicio: minutoDelDiaAIsoUtc(fechaIso, inicio),
         fecha_hora_fin: minutoDelDiaAIsoUtc(fechaIso, fin),
+        es_adyacente: false,
       });
       inicio += PASO_SLOT_MINUTOS;
     }
@@ -212,6 +230,7 @@ export function calcularDisponibilidad(
     excepciones = [],
     turnos = [],
     peluqueroId = null,
+    duracionMinimaServicioMinutos = null,
     ahora = new Date(),
   } = params;
 
@@ -306,16 +325,25 @@ export function calcularDisponibilidad(
       );
     }
 
+    const turnosPeluquero: IntervaloMinutosDia[] = [];
     for (const turno of turnosConfirmadosDelDia) {
       if (turno.peluquero_id !== idProfesional) continue;
-      bloqueos.push({
+      const intervaloTurno = {
         inicio: Math.max(0, Math.floor((Date.parse(turno.fecha_hora_inicio) - diaInicioUtcMs) / 60_000)),
         fin: Math.min(MINUTOS_POR_DIA, Math.ceil((Date.parse(turno.fecha_hora_fin) - diaInicioUtcMs) / 60_000)),
-      });
+      };
+      turnosPeluquero.push(intervaloTurno);
+      bloqueos.push(intervaloTurno);
     }
 
     const intervalosLibres = restarBloqueosDeIntervalos(franjasDia, bloqueos);
-    const slotsPeluquero = generarCandidatosCada15Min(fecha, intervalosLibres, duracionMinutos);
+    const slotsBase = generarCandidatosCada15Min(fecha, intervalosLibres, duracionMinutos);
+    const slotsPeluquero = filtrarSlotsPeluqueroSinHuecosMuertos({
+      intervalosLibres,
+      slotsBase,
+      bordesTurnos: construirSetBordesTurnos(turnosPeluquero),
+      duracionMinimaServicioMinutos,
+    });
     porPeluquero.push({
       peluquero_id: idProfesional,
       intervalos_libres: intervalosLibres,
@@ -326,6 +354,9 @@ export function calcularDisponibilidad(
       const existente = mapaSlots.get(slot.inicio_minutos);
       if (existente) {
         existente.peluqueros_disponibles_ids.push(idProfesional);
+        if (slot.es_adyacente) {
+          existente.es_adyacente = true;
+        }
       } else {
         mapaSlots.set(slot.inicio_minutos, {
           inicio_minutos: slot.inicio_minutos,
@@ -333,7 +364,9 @@ export function calcularDisponibilidad(
           hora_fin: slot.hora_fin,
           fecha_hora_inicio: slot.fecha_hora_inicio,
           fecha_hora_fin: slot.fecha_hora_fin,
+          es_adyacente: slot.es_adyacente,
           peluqueros_disponibles_ids: [idProfesional],
+          peluquero_recomendado_id: null,
         });
       }
     }
@@ -341,7 +374,16 @@ export function calcularDisponibilidad(
 
   const slots = [...mapaSlots.values()]
     .sort((a, b) => a.inicio_minutos - b.inicio_minutos)
-    .map(({ inicio_minutos: _ignorado, ...slotPublico }) => slotPublico);
+    .map(({ inicio_minutos: _ignorado, ...slotPublico }) => ({
+      ...slotPublico,
+      peluquero_recomendado_id: asignarPeluqueroOptimo({
+        fecha,
+        horaInicio: slotPublico.hora_inicio,
+        horaFin: slotPublico.hora_fin,
+        peluquerosDisponiblesIds: slotPublico.peluqueros_disponibles_ids,
+        turnos: turnosConfirmadosDelDia,
+      }),
+    }));
 
   return { fecha, dia_semana: diaSemana, duracion_minutos: duracionMinutos, slots, por_peluquero: porPeluquero };
 }
