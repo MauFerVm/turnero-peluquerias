@@ -1,3 +1,4 @@
+import type { ServicioPublicoItem } from '../../../shared/schemas/negocio';
 import type {
   ActualizarServicioInput,
   CrearServicioInput,
@@ -59,6 +60,45 @@ export async function listarServiciosPorNegocio(
   }
 
   return ((data ?? []) as unknown as ServicioRowRaw[]).map(normalizarServicioRow);
+}
+
+/**
+ * Lista en modo solo lectura los servicios activos (`activo = true`, `eliminado_el IS NULL`)
+ * del negocio para la landing pública y el flujo de reservas.
+ */
+export async function listarServiciosPublicosActivosPorNegocio(
+  env: SupabaseEnv,
+  negocioId: string,
+): Promise<ServicioPublicoItem[]> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('servicios')
+    .select('id, nombre, descripcion, duracion_minutos, precio_actual')
+    .eq('negocio_id', negocioId)
+    .eq('activo', true)
+    .is('eliminado_el', null)
+    .order('nombre', { ascending: true });
+
+  if (error) {
+    throw new Error(`Error al listar servicios públicos: ${error.message}`);
+  }
+
+  return (
+    (data ?? []) as unknown as Array<{
+      id: string;
+      nombre: string;
+      descripcion: string | null;
+      duracion_minutos: number | string;
+      precio_actual: number | string;
+    }>
+  ).map((row) => ({
+    id: row.id,
+    nombre: row.nombre,
+    descripcion: row.descripcion ?? null,
+    duracion_minutos: Number(row.duracion_minutos),
+    precio_actual: Number(row.precio_actual),
+  }));
 }
 
 export async function insertarServicio(

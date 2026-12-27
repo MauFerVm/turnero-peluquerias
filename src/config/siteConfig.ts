@@ -1,5 +1,48 @@
 export type SiteColorScheme = 'light' | 'dark';
 
+/**
+ * Presets cerrados de combinaciones tipográficas curadas para peluquerías y barberías.
+ * Se inyectan vía `--font-heading` y `--font-body` descargando únicamente el `<link>` activo.
+ */
+export type SiteFontPreset = 'moderna' | 'clasica' | 'urbana' | 'editorial';
+
+export interface SiteFontPresetDefinition {
+  headingFamily: string;
+  bodyFamily: string;
+  googleFontsUrl: string;
+}
+
+const SYSTEM_SANS_FALLBACK =
+  'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SYSTEM_SERIF_FALLBACK = 'Georgia, Cambria, "Times New Roman", Times, serif';
+
+export const SITE_FONT_PRESETS: Record<SiteFontPreset, SiteFontPresetDefinition> = {
+  moderna: {
+    headingFamily: `"Plus Jakarta Sans", ${SYSTEM_SANS_FALLBACK}`,
+    bodyFamily: `"Inter", ${SYSTEM_SANS_FALLBACK}`,
+    googleFontsUrl:
+      'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap',
+  },
+  clasica: {
+    headingFamily: `"Playfair Display", ${SYSTEM_SERIF_FALLBACK}`,
+    bodyFamily: `"DM Sans", ${SYSTEM_SANS_FALLBACK}`,
+    googleFontsUrl:
+      'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap',
+  },
+  urbana: {
+    headingFamily: `"Oswald", ${SYSTEM_SANS_FALLBACK}`,
+    bodyFamily: `"Space Grotesk", ${SYSTEM_SANS_FALLBACK}`,
+    googleFontsUrl:
+      'https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap',
+  },
+  editorial: {
+    headingFamily: `"Cormorant Garamond", ${SYSTEM_SERIF_FALLBACK}`,
+    bodyFamily: `"Outfit", ${SYSTEM_SANS_FALLBACK}`,
+    googleFontsUrl:
+      'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Outfit:wght@400;500;600;700&display=swap',
+  },
+};
+
 export interface SiteThemeColors {
   primary: string;
   primaryForeground: string;
@@ -24,6 +67,7 @@ export interface SiteConfig {
   logoUrl: string;
   faviconUrl?: string;
   colorScheme: SiteColorScheme;
+  fontPreset?: SiteFontPreset;
   colores: SiteThemeColors;
 }
 
@@ -71,6 +115,8 @@ const PELUQUERIA_DEMO_CONFIG: SiteConfig = {
   eslogan: 'Cortes, estilo y tu turno reservado en segundos.',
   logoUrl: '/logos/peluqueria-demo.svg',
   colorScheme: 'light',
+  // Opciones disponibles: 'moderna' | 'clasica' | 'urbana' | 'editorial'
+  fontPreset: 'clasica',
   colores: {
     ...BASE_CLARA,
     primary: '#18181b',
@@ -86,6 +132,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   eslogan: 'Reservá tu próximo turno de forma rápida y simple.',
   logoUrl: '/logos/peluqueria-demo.svg',
   colorScheme: 'light',
+  fontPreset: 'moderna',
   colores: {
     ...BASE_CLARA,
     primary: '#0f172a',
@@ -95,10 +142,6 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   },
 };
 
-/**
- * Mapa estático de dominios (sin puertos) a identidad visual.
- * Se resuelve en 0 ms antes del primer render de React para evitar FOUC.
- */
 const DOMAIN_SITE_CONFIG_MAP: Record<string, SiteConfig> = {
   localhost: PELUQUERIA_DEMO_CONFIG,
   '127.0.0.1': PELUQUERIA_DEMO_CONFIG,
@@ -119,15 +162,9 @@ export function resolveSiteConfig(
 
 function inferirMimeTypeIcono(href: string): string | null {
   const limpio = href.split('?')[0]?.toLowerCase() ?? '';
-  if (limpio.endsWith('.svg')) {
-    return 'image/svg+xml';
-  }
-  if (limpio.endsWith('.png')) {
-    return 'image/png';
-  }
-  if (limpio.endsWith('.ico')) {
-    return 'image/x-icon';
-  }
+  if (limpio.endsWith('.svg')) return 'image/svg+xml';
+  if (limpio.endsWith('.png')) return 'image/png';
+  if (limpio.endsWith('.ico')) return 'image/x-icon';
   return null;
 }
 
@@ -154,15 +191,46 @@ function actualizarLinkIcono(
   }
 }
 
+function asegurarPreconnect(href: string, crossOrigin = false): void {
+  if (document.head.querySelector(`link[rel="preconnect"][href="${href}"]`)) {
+    return;
+  }
+  const link = document.createElement('link');
+  link.rel = 'preconnect';
+  link.href = href;
+  if (crossOrigin) {
+    link.crossOrigin = 'anonymous';
+  }
+  document.head.appendChild(link);
+}
+
+function cargarGoogleFontPresetActivo(googleFontsUrl: string): void {
+  asegurarPreconnect('https://fonts.googleapis.com');
+  asegurarPreconnect('https://fonts.gstatic.com', true);
+
+  const fontLinkId = 'site-active-google-fonts';
+  let link = document.getElementById(fontLinkId) as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.id = fontLinkId;
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }
+  if (link.href !== googleFontsUrl) {
+    link.href = googleFontsUrl;
+  }
+}
+
 /**
- * Inyecta `color-scheme`, variables CSS de marca en `:root`, título y favicon
- * de forma síncrona antes del primer render de React (0 ms, sin FOUC).
+ * Inyecta `color-scheme`, variables CSS de marca y tipografía en `:root`,
+ * título, favicon y hoja de Google Fonts del preset activo antes del primer render.
  */
 export function applySiteTheme(config: SiteConfig): void {
   if (typeof document === 'undefined') {
     return;
   }
 
+  const fontDef = SITE_FONT_PRESETS[config.fontPreset ?? 'moderna'];
   const rootStyle = document.documentElement.style;
   rootStyle.colorScheme = config.colorScheme;
   rootStyle.setProperty('--color-brand-primary', config.colores.primary);
@@ -174,6 +242,10 @@ export function applySiteTheme(config: SiteConfig): void {
   rootStyle.setProperty('--color-brand-text', config.colores.text);
   rootStyle.setProperty('--color-brand-text-muted', config.colores.textMuted);
   rootStyle.setProperty('--color-brand-border', config.colores.border);
+  rootStyle.setProperty('--font-heading', fontDef.headingFamily);
+  rootStyle.setProperty('--font-body', fontDef.bodyFamily);
+
+  cargarGoogleFontPresetActivo(fontDef.googleFontsUrl);
 
   document.title = config.nombreComercial;
 

@@ -4,13 +4,14 @@ import {
   esEstadoSuscripcionBloqueado,
   MENSAJE_SITIO_SUSPENDIDO,
 } from '../middlewares/tenantStatusGuard';
+import { obtenerPerfilPublicoNegocio } from '../services/negocioAdminService';
 import type { ApiEnv } from '../types';
 
 export const publicNegocioRoutes = new Hono<ApiEnv>();
 
 publicNegocioRoutes.use('*', tenantResolver);
 
-publicNegocioRoutes.get('/', (c) => {
+publicNegocioRoutes.get('/', async (c) => {
   const tenant = c.get('tenant');
 
   if (!tenant) {
@@ -23,8 +24,8 @@ publicNegocioRoutes.get('/', (c) => {
     );
   }
 
-  // Cuando el negocio está en estado `pausado` o `baja`, no exponemos datos operativos
-  // ni motivos comerciales; devolvemos únicamente el estado neutro de suspensión.
+  // Cuando el negocio está en estado `pausado` o `baja`, no exponemos datos operativos,
+  // horarios, galería ni motivos comerciales; devolvemos únicamente el estado neutro.
   if (esEstadoSuscripcionBloqueado(tenant.estado_suscripcion)) {
     return c.json(
       {
@@ -36,27 +37,25 @@ publicNegocioRoutes.get('/', (c) => {
     );
   }
 
-  return c.json(
-    {
-      ok: true,
-      suspendido: false,
-      negocio: {
-        nombre_comercial: tenant.nombre_comercial,
-        subdominio_prueba: tenant.subdominio_prueba,
-        dominio_personalizado: tenant.dominio_personalizado,
-        clave_config_estatica: tenant.clave_config_estatica,
-        direccion: tenant.direccion,
-        url_google_maps: tenant.url_google_maps,
-        whatsapp: tenant.whatsapp,
-        instagram: tenant.instagram,
-        facebook: tenant.facebook,
-        correo_contacto: tenant.correo_contacto,
-        margen_cancelacion_horas: tenant.margen_cancelacion_horas,
-        max_fotos_galeria: tenant.max_fotos_galeria,
-        max_turnos_activos_cliente: tenant.max_turnos_activos_cliente,
-        estado_suscripcion: tenant.estado_suscripcion,
+  try {
+    const perfil = await obtenerPerfilPublicoNegocio(c.env, tenant);
+
+    return c.json(
+      {
+        ok: true,
+        suspendido: false,
+        negocio: perfil.negocio,
+        horarios: perfil.horarios,
+        galeria: perfil.galeria,
+        servicios: perfil.servicios,
       },
-    },
-    200,
-  );
+      200,
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : 'Error interno al consultar la información pública del local.';
+    return c.json({ ok: false, error: message }, 500);
+  }
 });

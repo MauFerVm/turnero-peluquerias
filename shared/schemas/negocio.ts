@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DiaSemana } from './horarios';
 
 /**
  * Normaliza un número de celular argentino a solo dígitos sin espacios,
@@ -71,25 +72,43 @@ function textoOpcionalNullableSchema(maxLength: number, labelCampo: string) {
     );
 }
 
-const urlGoogleMapsOpcionalSchema = z
+function urlHttpOpcionalNullableSchema(mensajeInvalida: string) {
+  return z
+    .union([z.string(), z.null()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      const limpio = val.trim();
+      return limpio.length > 0 ? limpio : null;
+    })
+    .refine((val) => val === undefined || val === null || val.length <= 2000, {
+      message: 'El enlace ingresado es demasiado largo.',
+    })
+    .refine((val) => val === undefined || val === null || esUrlHttpValida(val), {
+      message: mensajeInvalida,
+    });
+}
+
+const urlGoogleMapsOpcionalSchema = urlHttpOpcionalNullableSchema(
+  'Ingresá un enlace válido de Google Maps que comience con https:// o http://.',
+);
+
+const fotoPortadaUrlOpcionalSchema = urlHttpOpcionalNullableSchema(
+  'Ingresá una URL válida para la foto de portada que comience con https:// o http://.',
+);
+
+const sobreNosotrosOpcionalSchema = z
   .union([z.string(), z.null()])
   .optional()
   .transform((val) => {
-    if (val === undefined) {
-      return undefined;
-    }
-    if (val === null) {
-      return null;
-    }
-    const limpio = val.trim();
-    return limpio.length > 0 ? limpio : null;
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    const normalizado = val.replace(/\r\n/g, '\n').trim();
+    return normalizado.length > 0 ? normalizado : null;
   })
-  .refine((val) => val === undefined || val === null || val.length <= 2000, {
-    message: 'El enlace de Google Maps es demasiado largo.',
-  })
-  .refine((val) => val === undefined || val === null || esUrlHttpValida(val), {
-    message:
-      'Ingresá un enlace válido de Google Maps que comience con https:// o http://.',
+  .refine((val) => val === undefined || val === null || val.length <= 1200, {
+    message: 'El texto de "Sobre nosotros" no puede superar los 1200 caracteres.',
   });
 
 const whatsappOpcionalSchema = z
@@ -174,6 +193,8 @@ export const actualizarNegocioSchema = z
     instagram: textoOpcionalNullableSchema(120, 'El usuario o enlace de Instagram'),
     facebook: textoOpcionalNullableSchema(120, 'La página o enlace de Facebook'),
     correo_contacto: correoContactoOpcionalSchema,
+    foto_portada_url: fotoPortadaUrlOpcionalSchema,
+    sobre_nosotros: sobreNosotrosOpcionalSchema,
     margen_cancelacion_horas: margenCancelacionHorasSchema.optional(),
   })
   .refine(
@@ -184,6 +205,8 @@ export const actualizarNegocioSchema = z
       data.instagram !== undefined ||
       data.facebook !== undefined ||
       data.correo_contacto !== undefined ||
+      data.foto_portada_url !== undefined ||
+      data.sobre_nosotros !== undefined ||
       data.margen_cancelacion_horas !== undefined,
     {
       message: 'Debés enviar al menos un campo para actualizar.',
@@ -202,7 +225,56 @@ export interface NegocioConfigAdminItem {
   instagram: string | null;
   facebook: string | null;
   correo_contacto: string | null;
+  foto_portada_url: string | null;
+  sobre_nosotros: string | null;
   margen_cancelacion_horas: number;
   max_fotos_galeria: number;
   max_turnos_activos_cliente: number | null;
+}
+
+export interface HorarioPublicoNegocioItem {
+  dia_semana: DiaSemana;
+  hora_inicio: string;
+  hora_fin: string;
+}
+
+export interface FotoGaleriaPublicaItem {
+  id: string;
+  url_publica: string;
+  descripcion: string | null;
+  orden: number;
+}
+
+export interface ServicioPublicoItem {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  duracion_minutos: number;
+  precio_actual: number;
+}
+
+export interface NegocioPublicoItem {
+  nombre_comercial: string;
+  subdominio_prueba: string;
+  dominio_personalizado: string | null;
+  clave_config_estatica: string;
+  direccion: string | null;
+  url_google_maps: string | null;
+  whatsapp: string | null;
+  instagram: string | null;
+  facebook: string | null;
+  correo_contacto: string | null;
+  foto_portada_url: string | null;
+  sobre_nosotros: string | null;
+  margen_cancelacion_horas: number;
+  max_fotos_galeria: number;
+  max_turnos_activos_cliente: number | null;
+  estado_suscripcion: 'prueba' | 'activo' | 'moroso' | 'pausado' | 'baja';
+}
+
+export interface PerfilPublicoNegocioData {
+  negocio: NegocioPublicoItem;
+  horarios: HorarioPublicoNegocioItem[];
+  galeria: FotoGaleriaPublicaItem[];
+  servicios: ServicioPublicoItem[];
 }

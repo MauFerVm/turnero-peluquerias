@@ -14,6 +14,8 @@ const TENANT_SELECT_COLUMNS = [
   'instagram',
   'facebook',
   'correo_contacto',
+  'foto_portada_url',
+  'sobre_nosotros',
   'margen_cancelacion_horas',
   'max_fotos_galeria',
   'max_turnos_activos_cliente',
@@ -117,6 +119,12 @@ export async function actualizarDatosNegocioPorId(
   }
   if (patch.correo_contacto !== undefined) {
     camposActualizar.correo_contacto = patch.correo_contacto;
+  }
+  if (patch.foto_portada_url !== undefined) {
+    camposActualizar.foto_portada_url = patch.foto_portada_url;
+  }
+  if (patch.sobre_nosotros !== undefined) {
+    camposActualizar.sobre_nosotros = patch.sobre_nosotros;
   }
   if (patch.margen_cancelacion_horas !== undefined) {
     camposActualizar.margen_cancelacion_horas = patch.margen_cancelacion_horas;

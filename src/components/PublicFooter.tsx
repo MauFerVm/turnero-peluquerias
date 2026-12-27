@@ -38,7 +38,7 @@ export function PublicFooter({ nombreLocal }: PublicFooterProps) {
       }}
     >
       <div
-        className={`mx-auto flex max-w-xl flex-col items-center gap-1.5 px-4 py-5 text-center text-xs sm:flex-row sm:gap-4 ${
+        className={`mx-auto flex max-w-4xl flex-col items-center gap-1.5 px-4 py-5 text-center text-xs sm:flex-row sm:gap-4 ${
           creditoTexto ? 'sm:justify-between sm:text-left' : 'sm:justify-center'
         }`}
       >

@@ -17,6 +17,8 @@ export interface NegocioTenant {
   instagram: string | null;
   facebook: string | null;
   correo_contacto: string | null;
+  foto_portada_url: string | null;
+  sobre_nosotros: string | null;
   margen_cancelacion_horas: number;
   max_fotos_galeria: number;
   max_turnos_activos_cliente: number | null;
