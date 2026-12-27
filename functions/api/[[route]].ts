@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
 import { publicDisponibilidadRoutes } from './routes/publicDisponibilidad';
 import { publicNegocioRoutes } from './routes/publicNegocio';
+import { publicTurnosRoutes } from './routes/publicTurnos';
 import type { ApiEnv } from './types';
 
 const app = new Hono<ApiEnv>().basePath('/api');
@@ -51,6 +52,7 @@ app.use(
 );
 
 app.route('/public/disponibilidad', publicDisponibilidadRoutes);
+app.route('/public/turnos', publicTurnosRoutes);
 app.route('/auth', authRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
