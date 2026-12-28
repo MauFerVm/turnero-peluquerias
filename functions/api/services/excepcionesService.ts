@@ -28,6 +28,8 @@ import {
   listarMiembrosEquipoPorNegocio,
 } from '../repositories/usuariosRepository';
 import type { AuthContext, EnvBindings } from '../types';
+import { enviarCorreosEnLote } from '../utils/email';
+import { construirCorreosLoteCancelacionTurnos } from '../utils/emailTemplates';
 import {
   construirUrlWhatsappArgentina,
   cordobaLocalAIsoUtc,
@@ -62,9 +64,8 @@ export class TurnosComprometidosError extends Error {
   readonly turnos: TurnoComprometidoItem[];
 
   constructor(turnos: TurnoComprometidoItem[]) {
-    const plural = turnos.length === 1;
     super(
-      plural
+      turnos.length === 1
         ? 'La excepción afecta a 1 turno confirmado futuro. Revisá el detalle y confirmá explícitamente para cancelarlo y aplicar el bloqueo.'
         : `La excepción afecta a ${turnos.length} turnos confirmados futuros. Revisá el listado y confirmá explícitamente para cancelarlos y aplicar el bloqueo.`,
     );
@@ -88,14 +89,10 @@ export function turnoSolapaExcepcionEnCordoba(
 ): boolean {
   const turnoInicioMs = new Date(turno.fecha_hora_inicio).getTime();
   const turnoFinMs = new Date(turno.fecha_hora_fin).getTime();
-  if (turnoFinMs <= turnoInicioMs) {
-    return false;
-  }
+  if (turnoFinMs <= turnoInicioMs) return false;
 
   if (excepcion.hora_inicio === null || excepcion.hora_fin === null) {
-    const ventanaInicioMs = new Date(
-      cordobaLocalAIsoUtc(excepcion.fecha_inicio, '00:00'),
-    ).getTime();
+    const ventanaInicioMs = new Date(cordobaLocalAIsoUtc(excepcion.fecha_inicio, '00:00')).getTime();
     const ventanaFinMs = new Date(
       cordobaLocalAIsoUtc(sumarDiasCalendario(excepcion.fecha_fin, 1), '00:00'),
     ).getTime();
@@ -104,25 +101,14 @@ export function turnoSolapaExcepcionEnCordoba(
 
   const diaInicioTurno = obtenerFechaHoraCordoba(turno.fecha_hora_inicio).fecha;
   const diaFinTurno = obtenerFechaHoraCordoba(new Date(turnoFinMs - 1)).fecha;
-
-  const primerDia =
-    diaInicioTurno > excepcion.fecha_inicio ? diaInicioTurno : excepcion.fecha_inicio;
-  const ultimoDia =
-    diaFinTurno < excepcion.fecha_fin ? diaFinTurno : excepcion.fecha_fin;
-
-  if (primerDia > ultimoDia) {
-    return false;
-  }
+  const primerDia = diaInicioTurno > excepcion.fecha_inicio ? diaInicioTurno : excepcion.fecha_inicio;
+  const ultimoDia = diaFinTurno < excepcion.fecha_fin ? diaFinTurno : excepcion.fecha_fin;
+  if (primerDia > ultimoDia) return false;
 
   let diaActual = primerDia;
   while (diaActual <= ultimoDia) {
-    const ventanaInicioMs = new Date(
-      cordobaLocalAIsoUtc(diaActual, excepcion.hora_inicio),
-    ).getTime();
-    const ventanaFinMs = new Date(
-      cordobaLocalAIsoUtc(diaActual, excepcion.hora_fin),
-    ).getTime();
-
+    const ventanaInicioMs = new Date(cordobaLocalAIsoUtc(diaActual, excepcion.hora_inicio)).getTime();
+    const ventanaFinMs = new Date(cordobaLocalAIsoUtc(diaActual, excepcion.hora_fin)).getTime();
     if (turnoInicioMs < ventanaFinMs && turnoFinMs > ventanaInicioMs) {
       return true;
     }
@@ -136,14 +122,10 @@ function mapearExcepcionItem(
   row: ExcepcionAgendaRow,
   mapaProfesionales: ReadonlyMap<string, PeluqueroActivoResumen>,
 ): ExcepcionAgendaItem {
-  const peluquero = row.peluquero_id
-    ? (mapaProfesionales.get(row.peluquero_id) ?? null)
-    : null;
-
   return {
     id: row.id,
     peluquero_id: row.peluquero_id,
-    peluquero,
+    peluquero: row.peluquero_id ? (mapaProfesionales.get(row.peluquero_id) ?? null) : null,
     es_global: row.peluquero_id === null,
     es_dia_completo: row.hora_inicio === null && row.hora_fin === null,
     fecha_inicio: row.fecha_inicio,
@@ -179,10 +161,7 @@ function construirTurnoComprometidoItem(
     peluquero: turno.peluquero,
     servicio: turno.servicio,
     cliente: turno.cliente,
-    whatsapp_url: construirUrlWhatsappArgentina(
-      turno.cliente?.celular,
-      textoWhatsapp,
-    ),
+    whatsapp_url: construirUrlWhatsappArgentina(turno.cliente?.celular, textoWhatsapp),
   };
 }
 
@@ -222,9 +201,7 @@ export async function listarExcepcionesAdmin(
 
   const visibles =
     auth.rol === 'peluquero'
-      ? filas.filter(
-          (f) => f.peluquero_id === null || f.peluquero_id === auth.usuarioId,
-        )
+      ? filas.filter((f) => f.peluquero_id === null || f.peluquero_id === auth.usuarioId)
       : filas;
 
   return {
@@ -234,11 +211,19 @@ export async function listarExcepcionesAdmin(
   };
 }
 
+export interface ContextoNotificacionExcepcion {
+  origin?: string;
+  whatsappNegocio?: string | null;
+  replyToCorreo?: string | null;
+  enviarCorreosEnLoteFn?: typeof enviarCorreosEnLote;
+}
+
 export async function crearExcepcionAdmin(
   env: EnvBindings,
   auth: AuthContext,
   nombreComercial: string,
   input: CrearExcepcionAgendaInput,
+  contextoNotificacion?: ContextoNotificacionExcepcion,
 ): Promise<CrearExcepcionResultadoData> {
   if (input.peluquero_id === null && auth.rol !== 'admin') {
     throw new ExcepcionPermisoDenegadoError(
@@ -246,11 +231,7 @@ export async function crearExcepcionAdmin(
     );
   }
 
-  if (
-    auth.rol === 'peluquero' &&
-    input.peluquero_id !== null &&
-    input.peluquero_id !== auth.usuarioId
-  ) {
+  if (auth.rol === 'peluquero' && input.peluquero_id !== null && input.peluquero_id !== auth.usuarioId) {
     throw new ExcepcionPermisoDenegadoError(
       'Solo podés registrar excepciones sobre tu propia agenda.',
     );
@@ -258,21 +239,13 @@ export async function crearExcepcionAdmin(
 
   let peluqueroResumen: PeluqueroActivoResumen | null = null;
   if (input.peluquero_id !== null) {
-    const miembro = await buscarMiembroEquipoPorId(
-      env,
-      auth.negocioId,
-      input.peluquero_id,
-    );
+    const miembro = await buscarMiembroEquipoPorId(env, auth.negocioId, input.peluquero_id);
     if (!miembro || !miembro.es_peluquero) {
       throw new ExcepcionNoEncontradaError(
         'El profesional indicado no existe o no atiende turnos en este local.',
       );
     }
-    peluqueroResumen = {
-      id: miembro.id,
-      nombre: miembro.nombre,
-      apellido: miembro.apellido,
-    };
+    peluqueroResumen = { id: miembro.id, nombre: miembro.nombre, apellido: miembro.apellido };
   }
 
   const ahora = new Date();
@@ -295,10 +268,7 @@ export async function crearExcepcionAdmin(
     );
   }
 
-  const rangoInicioUtcIso = cordobaLocalAIsoUtc(
-    input.fecha_inicio,
-    input.hora_inicio ?? '00:00',
-  );
+  const rangoInicioUtcIso = cordobaLocalAIsoUtc(input.fecha_inicio, input.hora_inicio ?? '00:00');
   const rangoFinUtcIso = input.hora_fin
     ? cordobaLocalAIsoUtc(input.fecha_fin, input.hora_fin)
     : cordobaLocalAIsoUtc(sumarDiasCalendario(input.fecha_fin, 1), '00:00');
@@ -312,9 +282,7 @@ export async function crearExcepcionAdmin(
     rangoFinUtcIso,
   });
 
-  const solapados = candidatos.filter((t) =>
-    turnoSolapaExcepcionEnCordoba(t, input),
-  );
+  const solapados = candidatos.filter((t) => turnoSolapaExcepcionEnCordoba(t, input));
   const turnosComprometidos = solapados.map((t) =>
     construirTurnoComprometidoItem(t, nombreComercial, input.motivo),
   );
@@ -333,6 +301,8 @@ export async function crearExcepcionAdmin(
     motivo: input.motivo,
   });
 
+  let correosCancelacionEnviados = 0;
+
   if (turnosComprometidos.length > 0) {
     const baseMotivo = input.motivo
       ? `Excepción de agenda: ${input.motivo}`
@@ -348,12 +318,31 @@ export async function crearExcepcionAdmin(
         ahoraIso,
       });
     } catch (err) {
-      await eliminarExcepcionFisicaCompensacion(
-        env,
-        auth.negocioId,
-        filaCreada.id,
-      );
+      await eliminarExcepcionFisicaCompensacion(env, auth.negocioId, filaCreada.id);
       throw err;
+    }
+
+    if (contextoNotificacion?.origin) {
+      try {
+        const mensajesCancelacion = construirCorreosLoteCancelacionTurnos({
+          origin: contextoNotificacion.origin,
+          nombreNegocio: nombreComercial,
+          whatsappNegocio: contextoNotificacion.whatsappNegocio ?? null,
+          replyToCorreo: contextoNotificacion.replyToCorreo ?? null,
+          turnosCancelados: turnosComprometidos,
+        });
+        if (mensajesCancelacion.length > 0) {
+          const enviarBatch =
+            contextoNotificacion.enviarCorreosEnLoteFn ?? enviarCorreosEnLote;
+          const resEnvio = await enviarBatch(env, mensajesCancelacion);
+          correosCancelacionEnviados = resEnvio.enviados;
+        }
+      } catch (err) {
+        console.error(
+          '[excepcionesService] Error controlado enviando lote de avisos de cancelación:',
+          err,
+        );
+      }
     }
   }
 
@@ -366,6 +355,7 @@ export async function crearExcepcionAdmin(
     excepcion: mapearExcepcionItem(filaCreada, mapaProf),
     turnos_cancelados_count: turnosComprometidos.length,
     turnos_cancelados: turnosComprometidos,
+    correos_cancelacion_enviados: correosCancelacionEnviados,
   };
 }
 
@@ -374,19 +364,12 @@ export async function eliminarExcepcionAdmin(
   auth: AuthContext,
   excepcionId: string,
 ): Promise<void> {
-  const existente = await buscarExcepcionActivaPorId(
-    env,
-    auth.negocioId,
-    excepcionId,
-  );
+  const existente = await buscarExcepcionActivaPorId(env, auth.negocioId, excepcionId);
   if (!existente) {
     throw new ExcepcionNoEncontradaError();
   }
 
-  if (
-    auth.rol === 'peluquero' &&
-    existente.peluquero_id !== auth.usuarioId
-  ) {
+  if (auth.rol === 'peluquero' && existente.peluquero_id !== auth.usuarioId) {
     throw new ExcepcionPermisoDenegadoError(
       'No tenés permisos para levantar esta excepción.',
     );

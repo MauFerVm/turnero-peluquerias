@@ -15,6 +15,8 @@ import {
   TurnoConcurrencia23P01Error,
 } from '../repositories/turnosPublicosRepository';
 import type { EnvBindings, NegocioTenant } from '../types';
+import { enviarCorreo } from '../utils/email';
+import { construirCorreoConfirmacionTurno } from '../utils/emailTemplates';
 import {
   cordobaLocalAIsoUtc,
   obtenerHoyCordoba,
@@ -63,6 +65,7 @@ export class ReservaConflictoHorarioError extends Error {
 
 export interface CrearReservaPublicaDeps {
   ahora?: Date;
+  origin?: string;
   generarTokenAutogestion: () => string;
   obtenerInsumosDisponibilidadNegocio: typeof obtenerInsumosDisponibilidadNegocio;
   buscarClientesActivosPorCorreoOCelular: typeof buscarClientesActivosPorCorreoOCelular;
@@ -70,6 +73,7 @@ export interface CrearReservaPublicaDeps {
   insertarClienteNegocio: typeof insertarClienteNegocio;
   actualizarContactoClientePorId: typeof actualizarContactoClientePorId;
   insertarTurnoPublicoConfirmado: typeof insertarTurnoPublicoConfirmado;
+  enviarCorreo: typeof enviarCorreo;
 }
 
 const DEFAULT_DEPS: CrearReservaPublicaDeps = {
@@ -80,6 +84,7 @@ const DEFAULT_DEPS: CrearReservaPublicaDeps = {
   insertarClienteNegocio,
   actualizarContactoClientePorId,
   insertarTurnoPublicoConfirmado,
+  enviarCorreo,
 };
 
 export async function crearReservaPublica(
@@ -271,7 +276,45 @@ export async function crearReservaPublica(
     throw err;
   }
 
+  const originBase =
+    deps.origin?.trim() ||
+    (tenant.dominio_personalizado
+      ? `https://${tenant.dominio_personalizado}`
+      : `https://${tenant.subdominio_prueba}`);
+
+  let correoEnviado = false;
+  try {
+    const mensajeConfirmacion = construirCorreoConfirmacionTurno({
+      origin: originBase,
+      esReprogramacion: false,
+      nombreNegocio: tenant.nombre_comercial,
+      direccionNegocio: tenant.direccion,
+      replyToCorreo: tenant.correo_contacto,
+      margenCancelacionHoras: Number(tenant.margen_cancelacion_horas),
+      destinatarioCorreo: clienteFinal.correo,
+      nombreCliente: `${clienteFinal.nombre} ${clienteFinal.apellido}`.trim(),
+      servicioNombre: servicio.nombre,
+      duracionMinutos: turnoInsertado.duracion_minutos_historica,
+      profesionalNombre:
+        `${peluqueroAsignado.nombre} ${peluqueroAsignado.apellido}`.trim(),
+      fecha: input.fecha,
+      horaInicio: slot.hora_inicio,
+      horaFin: slot.hora_fin,
+      precioHistorico: turnoInsertado.precio_historico,
+      tokenAutogestion: turnoInsertado.token_autogestion,
+    });
+    const resultadoEmail = await deps.enviarCorreo(env, mensajeConfirmacion);
+    correoEnviado = resultadoEmail.ok;
+  } catch (err) {
+    console.error(
+      '[turnosPublicosService] Error controlado al enviar confirmación de reserva:',
+      err,
+    );
+    correoEnviado = false;
+  }
+
   return {
+    correo_enviado: correoEnviado,
     turno: {
       id: turnoInsertado.id,
       fecha: input.fecha,

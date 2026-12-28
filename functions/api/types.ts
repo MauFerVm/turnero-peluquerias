@@ -38,7 +38,9 @@ export interface EnvBindings {
   SUPABASE_SERVICE_ROLE_KEY: string;
   JWT_SECRET?: string;
   TURNSTILE_SECRET_KEY?: string;
+  EMAIL_PROVIDER?: 'resend' | 'console' | string;
   RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
   RESEND_FROM_EMAIL?: string;
 }
 

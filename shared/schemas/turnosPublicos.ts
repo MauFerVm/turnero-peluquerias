@@ -116,4 +116,5 @@ export interface TurnoPublicoConfirmadoItem {
 
 export interface ReservaPublicaCreadaData {
   turno: TurnoPublicoConfirmadoItem;
+  correo_enviado?: boolean;
 }

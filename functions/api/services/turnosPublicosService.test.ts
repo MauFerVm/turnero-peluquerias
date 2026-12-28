@@ -133,6 +133,11 @@ function crearDepsMock(overrides: Partial<CrearReservaPublicaDeps> = {}): CrearR
         creado_el: '2026-12-28T13:00:00.000Z',
       }),
     ),
+    enviarCorreo: vi.fn<CrearReservaPublicaDeps['enviarCorreo']>(async () => ({
+      ok: true,
+      proveedor: 'console' as const,
+      id: 'console-mock',
+    })),
     ...overrides,
   };
 }

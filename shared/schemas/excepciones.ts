@@ -186,6 +186,7 @@ export interface CrearExcepcionResultadoData {
   excepcion: ExcepcionAgendaItem;
   turnos_cancelados_count: number;
   turnos_cancelados: TurnoComprometidoItem[];
+  correos_cancelacion_enviados?: number;
 }
 
 export interface RangoExcepcionComparable {

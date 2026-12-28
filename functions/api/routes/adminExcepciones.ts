@@ -15,6 +15,7 @@ import {
   TurnosComprometidosError,
 } from '../services/excepcionesService';
 import type { ApiEnv } from '../types';
+import { extraerOrigenPeticion } from '../utils/emailTemplates';
 
 export const adminExcepcionesRoutes = new Hono<ApiEnv>();
 
@@ -77,11 +78,17 @@ adminExcepcionesRoutes.post('/', async (c) => {
   const nombreComercial = tenant?.nombre_comercial ?? 'la peluquería';
 
   try {
+    const origin = extraerOrigenPeticion(c.req.url);
     const resultado = await crearExcepcionAdmin(
       c.env,
       auth,
       nombreComercial,
       bodyParsed.data,
+      {
+        origin,
+        whatsappNegocio: tenant?.whatsapp ?? null,
+        replyToCorreo: tenant?.correo_contacto ?? null,
+      },
     );
     return c.json({ ok: true, ...resultado }, 201);
   } catch (err) {

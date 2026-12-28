@@ -8,6 +8,7 @@ import {
   ReservaValidacionNegocioError,
 } from '../services/turnosPublicosService';
 import type { ApiEnv } from '../types';
+import { extraerOrigenPeticion } from '../utils/emailTemplates';
 
 export const publicTurnosRoutes = new Hono<ApiEnv>();
 
@@ -36,7 +37,10 @@ publicTurnosRoutes.post('/', turnstileVerify, async (c) => {
   }
 
   try {
-    const resultado = await crearReservaPublica(c.env, tenant, parsed.data);
+    const origin = extraerOrigenPeticion(c.req.url);
+    const resultado = await crearReservaPublica(c.env, tenant, parsed.data, {
+      origin,
+    });
     return c.json({ ok: true, ...resultado }, 201);
   } catch (err) {
     if (err instanceof ReservaConflictoHorarioError) {
