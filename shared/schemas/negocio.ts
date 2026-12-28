@@ -277,4 +277,5 @@ export interface PerfilPublicoNegocioData {
   horarios: HorarioPublicoNegocioItem[];
   galeria: FotoGaleriaPublicaItem[];
   servicios: ServicioPublicoItem[];
+  total_peluqueros_activos: number;
 }

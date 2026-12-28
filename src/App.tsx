@@ -7,15 +7,15 @@ import type {
 } from '../shared/schemas/negocio';
 import { PublicFooter } from './components/PublicFooter';
 import { SitioSuspendido } from './components/SitioSuspendido';
-import { currentSiteConfig } from './config/siteConfig';
 import { PanelLayout } from './features/admin-panel/PanelLayout';
 import { AccesoPage } from './features/auth/AccesoPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { PublicBookingPage } from './features/public-booking/PublicBookingPage';
 import {
   PublicLandingPage,
   RUTA_RESERVA_PUBLICA,
 } from './features/public-booking/PublicLandingPage';
-import { navigate, usePathname } from './lib/router';
+import { usePathname } from './lib/router';
 
 interface NegocioApiResponse {
   ok: boolean;
@@ -25,6 +25,7 @@ interface NegocioApiResponse {
   horarios?: HorarioPublicoNegocioItem[];
   galeria?: FotoGaleriaPublicaItem[];
   servicios?: ServicioPublicoItem[];
+  total_peluqueros_activos?: number;
   error?: string;
 }
 
@@ -50,6 +51,7 @@ export function App() {
   const [horarios, setHorarios] = useState<HorarioPublicoNegocioItem[]>([]);
   const [galeria, setGaleria] = useState<FotoGaleriaPublicaItem[]>([]);
   const [servicios, setServicios] = useState<ServicioPublicoItem[]>([]);
+  const [totalPeluquerosActivos, setTotalPeluquerosActivos] = useState(0);
   const [suspendido, setSuspendido] = useState(false);
   const [mensajeSuspension, setMensajeSuspension] = useState<string | undefined>(
     undefined,
@@ -80,6 +82,7 @@ export function App() {
         setHorarios([]);
         setGaleria([]);
         setServicios([]);
+        setTotalPeluquerosActivos(0);
         return;
       }
 
@@ -92,6 +95,7 @@ export function App() {
       setHorarios(data.horarios ?? []);
       setGaleria(data.galeria ?? []);
       setServicios(data.servicios ?? []);
+      setTotalPeluquerosActivos(data.total_peluqueros_activos ?? 0);
     } catch (err) {
       if (signal?.aborted) {
         return;
@@ -137,9 +141,6 @@ export function App() {
     );
   }
 
-  const nombreLocal =
-    negocio?.nombre_comercial?.trim() || currentSiteConfig.nombreComercial;
-
   return (
     <div className="flex min-h-screen flex-col">
       {esRutaAutogestionTurno(pathname) ? (
@@ -156,38 +157,15 @@ export function App() {
           </section>
         </main>
       ) : esRutaReservaPublica(pathname) ? (
-        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12">
-          <section className="ui-card p-6 text-center shadow-sm sm:p-8">
-            <span
-              className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--color-brand-accent)',
-                color: 'var(--color-brand-accent-fg)',
-              }}
-            >
-              Reserva online · {nombreLocal}
-            </span>
-            <h1 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">
-              Asistente de reserva de turnos
-            </h1>
-            <p
-              className="mt-2 text-sm"
-              style={{ color: 'var(--color-brand-text-muted)' }}
-            >
-              El flujo interactivo de reserva en 5 pasos se conectará en el
-              sub-paso 6.3.
-            </p>
-            <div className="mt-6 flex justify-center">
-              <button
-                type="button"
-                onClick={() => navigate('/')}
-                className="ui-btn-secondary"
-              >
-                ← Volver al inicio
-              </button>
-            </div>
-          </section>
-        </main>
+        <PublicBookingPage
+          negocio={negocio}
+          horarios={horarios}
+          servicios={servicios}
+          totalPeluquerosActivos={totalPeluquerosActivos}
+          loading={loading}
+          error={error}
+          onReintentar={() => void cargarNegocio()}
+        />
       ) : (
         <PublicLandingPage
           negocio={negocio}

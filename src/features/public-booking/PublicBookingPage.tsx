@@ -1,0 +1,220 @@
+import type {
+  HorarioPublicoNegocioItem,
+  NegocioPublicoItem,
+  ServicioPublicoItem,
+} from '../../../shared/schemas/negocio';
+import { StatusNotice } from '../../components/StatusNotice';
+import { currentSiteConfig } from '../../config/siteConfig';
+import { navigate } from '../../lib/router';
+import { PasoComprobanteReserva } from './PasoComprobanteReserva';
+import { PasoDatosCliente } from './PasoDatosCliente';
+import { PasoFechaHorario } from './PasoFechaHorario';
+import {
+  PasoProfesional,
+  PasoServicio,
+} from './PasoServicioProfesional';
+import { ReservaStepperBar } from './ReservaStepperBar';
+import { usePublicBookingWizard } from './usePublicBookingWizard';
+
+export interface PublicBookingPageProps {
+  negocio: NegocioPublicoItem | null;
+  horarios: readonly HorarioPublicoNegocioItem[];
+  servicios: readonly ServicioPublicoItem[];
+  totalPeluquerosActivos: number;
+  loading: boolean;
+  error: string | null;
+  onReintentar: () => void;
+}
+
+export function PublicBookingPage({
+  negocio,
+  horarios,
+  servicios,
+  totalPeluquerosActivos,
+  loading,
+  error,
+  onReintentar,
+}: PublicBookingPageProps) {
+  const nombreVisible =
+    negocio?.nombre_comercial?.trim() || currentSiteConfig.nombreComercial;
+
+  const wizard = usePublicBookingWizard({
+    horarios,
+    onReintentarNegocio: onReintentar,
+  });
+
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 sm:px-6 sm:py-9">
+      {/* Barra superior del asistente */}
+      <header className="ui-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 shadow-sm sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <img
+            src={currentSiteConfig.logoUrl}
+            alt={nombreVisible}
+            className="h-10 w-10 shrink-0 rounded-xl border p-0.5"
+            style={{
+              backgroundColor: 'var(--color-brand-surface)',
+              borderColor: 'var(--color-brand-border)',
+            }}
+          />
+          <div className="min-w-0">
+            <span
+              className="text-[11px] font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--color-brand-accent)' }}
+            >
+              Reserva online
+            </span>
+            <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">
+              {nombreVisible}
+            </h1>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="ui-btn-secondary py-1.5 text-xs sm:text-sm"
+        >
+          ← Volver al inicio
+        </button>
+      </header>
+
+      <StatusNotice
+        variant={wizard.notice?.variant ?? 'error'}
+        title={wizard.notice?.title}
+        message={wizard.notice?.message ?? null}
+        triggerKey={wizard.notice?.triggerKey}
+        onClose={wizard.limpiarAviso}
+      />
+
+      {loading ? (
+        <section className="ui-card p-6 text-center shadow-sm">
+          <p
+            className="text-sm font-medium"
+            style={{ color: 'var(--color-brand-text-muted)' }}
+          >
+            Cargando servicios e información del local...
+          </p>
+        </section>
+      ) : error || !negocio ? (
+        <section role="alert" className="ui-alert-error">
+          <p className="font-semibold">
+            No se pudo cargar el asistente de reservas
+          </p>
+          <p className="mt-1">
+            {error ?? 'No se recibieron los datos del negocio.'}
+          </p>
+          <button
+            type="button"
+            onClick={onReintentar}
+            className="mt-3 cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--status-error-border)' }}
+          >
+            Reintentar
+          </button>
+        </section>
+      ) : (
+        <>
+          {wizard.pasoActual !== 5 && (
+            <ReservaStepperBar
+              pasoActual={wizard.pasoActual}
+              esLocalUnipersonal={totalPeluquerosActivos <= 1}
+            />
+          )}
+
+          {wizard.pasoActual === 1 && (
+            <PasoServicio
+              servicios={servicios}
+              servicioSeleccionadoId={wizard.servicioSeleccionado?.id ?? null}
+              servicioCargandoId={wizard.servicioCargandoId}
+              onSeleccionarServicio={(srv) =>
+                void wizard.seleccionarServicio(srv)
+              }
+              onVolverInicio={() => navigate('/')}
+            />
+          )}
+
+          {wizard.pasoActual === 2 && wizard.servicioSeleccionado && (
+            <PasoProfesional
+              servicio={wizard.servicioSeleccionado}
+              peluqueros={wizard.peluquerosHabilitados}
+              seleccionActual={wizard.preferenciaProfesional}
+              onSeleccionarProfesional={wizard.seleccionarProfesional}
+              onVolverPasoAnterior={() => {
+                wizard.limpiarAviso();
+                wizard.setPasoActual(1);
+              }}
+            />
+          )}
+
+          {wizard.pasoActual === 3 && wizard.servicioSeleccionado && (
+            <PasoFechaHorario
+              servicio={wizard.servicioSeleccionado}
+              totalPeluquerosActivos={totalPeluquerosActivos}
+              preferenciaProfesional={wizard.preferenciaProfesional}
+              peluquerosHabilitados={wizard.peluquerosHabilitados}
+              horariosNegocio={horarios}
+              hoyCordoba={wizard.hoyCordoba}
+              fechaSeleccionada={wizard.fechaSeleccionada}
+              horaSeleccionada={wizard.slotSeleccionado?.hora_inicio ?? null}
+              slots={wizard.slotsVisibles}
+              motivoSinDisponibilidad={wizard.motivoSinDisponibilidad}
+              cargandoSlots={wizard.cargandoSlots}
+              errorSlots={wizard.errorSlots}
+              onCambiarFecha={wizard.cambiarFecha}
+              onSeleccionarSlot={wizard.seleccionarSlot}
+              onCambiarACualquiera={wizard.cambiarACualquiera}
+              onReintentarSlots={wizard.reintentarSlots}
+              onVolverPasoAnterior={() => {
+                wizard.limpiarAviso();
+                wizard.setPasoActual(wizard.profesionalOmitido ? 1 : 2);
+              }}
+            />
+          )}
+
+          {wizard.pasoActual === 4 &&
+            wizard.servicioSeleccionado &&
+            wizard.slotSeleccionado && (
+              <PasoDatosCliente
+                servicio={wizard.servicioSeleccionado}
+                preferenciaProfesional={wizard.preferenciaProfesional}
+                peluquerosHabilitados={wizard.peluquerosHabilitados}
+                fechaSeleccionada={wizard.fechaSeleccionada}
+                slot={wizard.slotSeleccionado}
+                datosCliente={wizard.datosCliente}
+                enviando={wizard.enviandoReserva}
+                turnstileResetCounter={wizard.turnstileResetCounter}
+                onCambiarDatoCliente={(campo, valor) =>
+                  wizard.setDatosCliente((prev) => ({
+                    ...prev,
+                    [campo]: valor,
+                  }))
+                }
+                onConfirmarReserva={wizard.confirmarReserva}
+                onErrorValidacion={(msg) =>
+                  wizard.mostrarAviso(
+                    'error',
+                    msg,
+                    'Revisá los datos del formulario',
+                  )
+                }
+                onVolverPasoAnterior={() => {
+                  wizard.limpiarAviso();
+                  wizard.setPasoActual(3);
+                }}
+              />
+            )}
+
+          {wizard.pasoActual === 5 && wizard.turnoConfirmado && (
+            <PasoComprobanteReserva
+              turno={wizard.turnoConfirmado}
+              negocio={negocio}
+              onVolverInicio={() => navigate('/')}
+              onReservarOtroTurno={wizard.reiniciarNuevaReserva}
+            />
+          )}
+        </>
+      )}
+    </main>
+  );
+}

@@ -1,4 +1,5 @@
 import { horaAMinutos } from '../../../shared/schemas/horarios';
+import { minutosAHoraMinuto } from '../../../shared/schemas/horariosPeluquero';
 import { cordobaLocalAIsoUtc, sumarDiasCalendario } from '../utils/timezone';
 import {
   type IntervaloMinutosDia,
@@ -8,6 +9,85 @@ import {
 } from './disponibilidad';
 
 const MINUTOS_POR_DIA = 24 * 60;
+
+function mcdEnterosPositivos(a: number, b: number): number {
+  let x = Math.abs(Math.trunc(a));
+  let y = Math.abs(Math.trunc(b));
+  while (y !== 0) {
+    const resto = x % y;
+    x = y;
+    y = resto;
+  }
+  return x;
+}
+
+/**
+ * Calcula el paso dinámico de grilla (en minutos) de un profesional como el
+ * Máximo Común Divisor (MCD) de las duraciones de los servicios activos que realiza.
+ * Si no hay duraciones válidas de referencia, aplica fallback a `15` minutos.
+ */
+export function calcularPasoMcdMinutos(
+  duraciones?: readonly number[] | null,
+): number {
+  if (!duraciones || duraciones.length === 0) {
+    return PASO_SLOT_MINUTOS;
+  }
+  const validas = duraciones.filter(
+    (d) =>
+      Number.isInteger(d) &&
+      d >= PASO_SLOT_MINUTOS &&
+      d % PASO_SLOT_MINUTOS === 0,
+  );
+  if (validas.length === 0) {
+    return PASO_SLOT_MINUTOS;
+  }
+  let acumulado = validas[0]!;
+  for (let i = 1; i < validas.length; i++) {
+    acumulado = mcdEnterosPositivos(acumulado, validas[i]!);
+  }
+  return acumulado >= PASO_SLOT_MINUTOS ? acumulado : PASO_SLOT_MINUTOS;
+}
+
+function minutoDelDiaAIsoUtc(fechaIso: string, totalMinutos: number): string {
+  if (totalMinutos >= MINUTOS_POR_DIA) {
+    return cordobaLocalAIsoUtc(
+      sumarDiasCalendario(fechaIso, 1),
+      minutosAHoraMinuto(totalMinutos - MINUTOS_POR_DIA),
+    );
+  }
+  return cordobaLocalAIsoUtc(fechaIso, minutosAHoraMinuto(totalMinutos));
+}
+
+export function generarCandidatosConPaso(params: {
+  fechaIso: string;
+  intervalosAgenda: readonly IntervaloMinutosDia[];
+  duracionMinutos: number;
+  pasoMinutos: number;
+  minutoCorteHoy: number;
+}): SlotPeluquero[] {
+  const { fechaIso, intervalosAgenda, duracionMinutos, pasoMinutos, minutoCorteHoy } = params;
+  const slots: SlotPeluquero[] = [];
+  for (const tramo of intervalosAgenda) {
+    let inicio = Math.ceil(tramo.inicio / PASO_SLOT_MINUTOS) * PASO_SLOT_MINUTOS;
+    if (minutoCorteHoy > inicio) {
+      inicio += Math.ceil((minutoCorteHoy - inicio) / pasoMinutos) * pasoMinutos;
+    }
+    while (inicio + duracionMinutos <= tramo.fin) {
+      const fin = inicio + duracionMinutos;
+      slots.push({
+        inicio_minutos: inicio,
+        fin_minutos: fin,
+        hora_inicio: minutosAHoraMinuto(inicio),
+        hora_fin: minutosAHoraMinuto(fin % MINUTOS_POR_DIA),
+        fecha_hora_inicio: minutoDelDiaAIsoUtc(fechaIso, inicio),
+        fecha_hora_fin: minutoDelDiaAIsoUtc(fechaIso, fin),
+        es_adyacente: false,
+      });
+      inicio += pasoMinutos;
+    }
+  }
+  return slots;
+}
 
 /**
  * Extrae los intervalos `[inicio, fin)` en minutos locales de Córdoba de los turnos
@@ -60,25 +140,28 @@ export function construirSetBordesTurnos(
 }
 
 /**
- * Regla anti-huecos muertos (Paso 5.2):
+ * Regla anti-huecos muertos (Paso 5.2 + paso dinámico MCD):
  * - Marca `es_adyacente = true` cuando el candidato queda pegado al inicio o fin de un turno existente.
- * - Si se informa `duracionMinimaServicioMinutos`, oculta los candidatos que dejan dentro de su
- *   tramo libre un hueco menor a la duración del servicio activo más corto del local.
- * - Si un tramo libre es ajustado (`duracion <= tramo < duracion + minDuracion`, donde a lo sumo
- *   entra 1 cita), prioriza los candidatos pegados a turnos existentes (o a los bordes del tramo)
- *   para no bloquear innecesariamente esa ventana ni dejar huecos intermedios frente a un turno.
+ * - Si se informa `duracionMinimaServicioMinutos`, oculta los candidatos que dejan un hueco izquierdo
+ *   menor a `minDuracion` o un hueco derecho menor a `minDuracion` que no sea un sobrante inevitable
+ *   del paso dinámico (`huecoDerecho < paso`).
+ * - Si un intervalo libre admite al menos 1 turno físicamente pero el filtro anti-huecos descarta
+ *   todos sus candidatos, conserva los pegados a un turno existente o, en tramos aislados, el primer
+ *   candidato pegado al inicio del intervalo.
  */
 export function filtrarSlotsPeluqueroSinHuecosMuertos(params: {
   intervalosLibres: readonly IntervaloMinutosDia[];
   slotsBase: readonly SlotPeluquero[];
   bordesTurnos: ReadonlySet<number>;
   duracionMinimaServicioMinutos?: number | null;
+  pasoMinutos?: number;
 }): SlotPeluquero[] {
   const {
     intervalosLibres,
     slotsBase,
     bordesTurnos,
     duracionMinimaServicioMinutos = null,
+    pasoMinutos = PASO_SLOT_MINUTOS,
   } = params;
 
   const anotados = slotsBase.map((slot) => ({
@@ -95,11 +178,10 @@ export function filtrarSlotsPeluqueroSinHuecosMuertos(params: {
   }
 
   const minDuracion = duracionMinimaServicioMinutos;
+  const paso = pasoMinutos >= PASO_SLOT_MINUTOS ? pasoMinutos : PASO_SLOT_MINUTOS;
   const resultado: SlotPeluquero[] = [];
 
   for (const tramo of intervalosLibres) {
-    const inicioGrillaTramo =
-      Math.ceil(tramo.inicio / PASO_SLOT_MINUTOS) * PASO_SLOT_MINUTOS;
     const candidatosTramo = anotados.filter(
       (s) => s.inicio_minutos >= tramo.inicio && s.fin_minutos <= tramo.fin,
     );
@@ -108,12 +190,15 @@ export function filtrarSlotsPeluqueroSinHuecosMuertos(params: {
       continue;
     }
 
+    const inicioReferenciaTramo = candidatosTramo[0]!.inicio_minutos;
+
     const sinHuecosMuertos = candidatosTramo.filter((slot) => {
-      const huecoIzq = slot.inicio_minutos - inicioGrillaTramo;
+      const huecoIzq = slot.inicio_minutos - inicioReferenciaTramo;
       const huecoDer = tramo.fin - slot.fin_minutos;
-      const muertoIzq = huecoIzq > 0 && huecoIzq < minDuracion;
-      const muertoDer = huecoDer > 0 && huecoDer < minDuracion;
-      return !muertoIzq && !muertoDer;
+      const izquierdaValida = huecoIzq === 0 || huecoIzq >= minDuracion;
+      const derechaValida =
+        huecoDer === 0 || huecoDer >= minDuracion || huecoDer < paso;
+      return izquierdaValida && derechaValida;
     });
 
     if (sinHuecosMuertos.length > 0) {
@@ -121,7 +206,8 @@ export function filtrarSlotsPeluqueroSinHuecosMuertos(params: {
       continue;
     }
 
-    // Bolsillo ajustado donde solo cabe 1 turno: priorizar pegados a turnos existentes
+    // Resguardo para tramos donde solo cabe 1 turno físicamente: priorizar pegados
+    // a turnos existentes y, si es un tramo aislado, conservar el primero al inicio.
     const pegadosATurno = candidatosTramo.filter((s) => s.es_adyacente);
     if (pegadosATurno.length > 0) {
       resultado.push(...pegadosATurno);

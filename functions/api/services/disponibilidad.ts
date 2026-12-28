@@ -1,6 +1,5 @@
 import { esFechaCalendarioValida } from '../../../shared/schemas/excepciones';
 import { type DiaSemana, horaAMinutos } from '../../../shared/schemas/horarios';
-import { minutosAHoraMinuto } from '../../../shared/schemas/horariosPeluquero';
 import {
   cordobaLocalAIsoUtc,
   obtenerFechaHoraCordoba,
@@ -8,11 +7,17 @@ import {
 } from '../utils/timezone';
 import {
   asignarPeluqueroOptimo,
+  calcularPasoMcdMinutos,
   construirSetBordesTurnos,
   filtrarSlotsPeluqueroSinHuecosMuertos,
+  generarCandidatosConPaso,
 } from './disponibilidadAdyacencia';
 
-export { asignarPeluqueroOptimo, filtrarSlotsPeluqueroSinHuecosMuertos };
+export {
+  asignarPeluqueroOptimo,
+  calcularPasoMcdMinutos,
+  filtrarSlotsPeluqueroSinHuecosMuertos,
+};
 export type { AsignarPeluqueroOptimoParams } from './disponibilidadAdyacencia';
 
 export const PASO_SLOT_MINUTOS = 15;
@@ -104,6 +109,12 @@ export interface CalcularDisponibilidadParams {
    * que dejen huecos menores a este umbral.
    */
   duracionMinimaServicioMinutos?: number | null;
+  /**
+   * Duraciones en minutos de los servicios activos habilitados por cada profesional
+   * (`peluquero_id -> duraciones[]`). El paso de candidatos se calcula con el MCD de
+   * esas duraciones (fallback a 15 min si no se informa).
+   */
+  duracionesServiciosPorPeluquero?: Readonly<Record<string, readonly number[]>>;
   /** Instante actual de referencia para descartar horarios pasados (por defecto `new Date()`). */
   ahora?: Date | string;
 }
@@ -122,16 +133,6 @@ export function obtenerDiaSemanaCordoba(fechaIso: string): DiaSemana {
   return new Date(
     Date.UTC(Number(anioStr), Number(mesStr) - 1, Number(diaStr), 12, 0, 0),
   ).getUTCDay() as DiaSemana;
-}
-
-function minutoDelDiaAIsoUtc(fechaIso: string, totalMinutos: number): string {
-  if (totalMinutos >= MINUTOS_POR_DIA) {
-    return cordobaLocalAIsoUtc(
-      sumarDiasCalendario(fechaIso, 1),
-      minutosAHoraMinuto(totalMinutos - MINUTOS_POR_DIA),
-    );
-  }
-  return cordobaLocalAIsoUtc(fechaIso, minutosAHoraMinuto(totalMinutos));
 }
 
 /** Ordena, acota a `[0, 1440]` y fusiona intervalos contiguos o superpuestos. */
@@ -186,38 +187,9 @@ export function restarBloqueosDeIntervalos(
   return disponibles;
 }
 
-function generarCandidatosCada15Min(
-  fechaIso: string,
-  intervalosLibres: readonly IntervaloMinutosDia[],
-  duracionMinutos: number,
-): SlotPeluquero[] {
-  const slots: SlotPeluquero[] = [];
-  for (const tramo of intervalosLibres) {
-    let inicio = Math.ceil(tramo.inicio / PASO_SLOT_MINUTOS) * PASO_SLOT_MINUTOS;
-    while (inicio + duracionMinutos <= tramo.fin) {
-      const fin = inicio + duracionMinutos;
-      slots.push({
-        inicio_minutos: inicio,
-        fin_minutos: fin,
-        hora_inicio: minutosAHoraMinuto(inicio),
-        hora_fin: minutosAHoraMinuto(fin % MINUTOS_POR_DIA),
-        fecha_hora_inicio: minutoDelDiaAIsoUtc(fechaIso, inicio),
-        fecha_hora_fin: minutoDelDiaAIsoUtc(fechaIso, fin),
-        es_adyacente: false,
-      });
-      inicio += PASO_SLOT_MINUTOS;
-    }
-  }
-  return slots;
-}
-
 /**
- * Paso 5.1 — Cálculo base puro de slots disponibles:
- * - Opera íntegramente en `America/Argentina/Cordoba` (`UTC-3`).
- * - Descarta fechas y horarios ya pasados respecto a `ahora`.
- * - Considera únicamente `horarios_peluquero` de profesionales habilitados para el servicio.
- * - Resta `excepciones_agenda` (globales + individuales) y `turnos` en estado `confirmado`.
- * - Genera candidatos alineados cada 15 minutos donde quepa `duracionMinutos`.
+ * Cálculo puro de slots disponibles en `America/Argentina/Cordoba` (`UTC-3`),
+ * aplicando resta de bloqueos, paso dinámico por MCD y filtro anti-huecos muertos.
  */
 export function calcularDisponibilidad(
   params: CalcularDisponibilidadParams,
@@ -231,6 +203,7 @@ export function calcularDisponibilidad(
     turnos = [],
     peluqueroId = null,
     duracionMinimaServicioMinutos = null,
+    duracionesServiciosPorPeluquero,
     ahora = new Date(),
   } = params;
 
@@ -311,14 +284,11 @@ export function calcularDisponibilidad(
       continue;
     }
 
-    const bloqueos: IntervaloMinutosDia[] = [];
-    if (minutoCorteHoy > 0) {
-      bloqueos.push({ inicio: 0, fin: minutoCorteHoy });
-    }
+    const bloqueosAgenda: IntervaloMinutosDia[] = [];
 
     for (const exc of excepcionesDelDia) {
       if (exc.peluquero_id !== null && exc.peluquero_id !== idProfesional) continue;
-      bloqueos.push(
+      bloqueosAgenda.push(
         exc.hora_inicio === null || exc.hora_fin === null
           ? { inicio: 0, fin: MINUTOS_POR_DIA }
           : { inicio: horaAMinutos(exc.hora_inicio), fin: horaAMinutos(exc.hora_fin) },
@@ -333,16 +303,31 @@ export function calcularDisponibilidad(
         fin: Math.min(MINUTOS_POR_DIA, Math.ceil((Date.parse(turno.fecha_hora_fin) - diaInicioUtcMs) / 60_000)),
       };
       turnosPeluquero.push(intervaloTurno);
-      bloqueos.push(intervaloTurno);
+      bloqueosAgenda.push(intervaloTurno);
     }
 
-    const intervalosLibres = restarBloqueosDeIntervalos(franjasDia, bloqueos);
-    const slotsBase = generarCandidatosCada15Min(fecha, intervalosLibres, duracionMinutos);
+    const pasoPeluquero = calcularPasoMcdMinutos(
+      duracionesServiciosPorPeluquero?.[idProfesional],
+    );
+    const intervalosAgenda = restarBloqueosDeIntervalos(franjasDia, bloqueosAgenda);
+    const intervalosLibres =
+      minutoCorteHoy > 0
+        ? restarBloqueosDeIntervalos(intervalosAgenda, [{ inicio: 0, fin: minutoCorteHoy }])
+        : intervalosAgenda;
+
+    const slotsBase = generarCandidatosConPaso({
+      fechaIso: fecha,
+      intervalosAgenda,
+      duracionMinutos,
+      pasoMinutos: pasoPeluquero,
+      minutoCorteHoy,
+    });
     const slotsPeluquero = filtrarSlotsPeluqueroSinHuecosMuertos({
       intervalosLibres,
       slotsBase,
       bordesTurnos: construirSetBordesTurnos(turnosPeluquero),
       duracionMinimaServicioMinutos,
+      pasoMinutos: pasoPeluquero,
     });
     porPeluquero.push({
       peluquero_id: idProfesional,

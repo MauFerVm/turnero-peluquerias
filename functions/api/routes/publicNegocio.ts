@@ -48,6 +48,7 @@ publicNegocioRoutes.get('/', async (c) => {
         horarios: perfil.horarios,
         galeria: perfil.galeria,
         servicios: perfil.servicios,
+        total_peluqueros_activos: perfil.total_peluqueros_activos,
       },
       200,
     );

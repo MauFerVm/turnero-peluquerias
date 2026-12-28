@@ -21,6 +21,8 @@ export interface InsumosDisponibilidadNegocio {
   serviciosActivos: ServicioActivoDisponibilidadRow[];
   peluquerosActivos: PeluqueroActivoResumen[];
   peluqueroIdsDelServicio: Set<string>;
+  duracionesServiciosPorPeluquero: Record<string, number[]>;
+  localAbiertoHabitualmenteDia: boolean;
   horariosPeluqueroDia: FranjaHorarioPeluqueroDisponibilidad[];
   excepcionesFecha: ExcepcionDisponibilidad[];
   turnosConfirmadosRango: TurnoOcupadoDisponibilidad[];
@@ -31,6 +33,11 @@ interface ServicioRaw {
   nombre: string;
   duracion_minutos: number | string;
   precio_actual: number | string;
+}
+
+interface EspecialidadRaw {
+  peluquero_id: string;
+  servicio_id: string;
 }
 
 interface HorarioPeluqueroRaw {
@@ -57,6 +64,7 @@ interface TurnoRaw {
 /**
  * Obtiene en una única tanda paralela todos los insumos vigentes (`eliminado_el IS NULL`)
  * acotados a `negocioId` para calcular la disponibilidad pública de `fecha`.
+ * Nota de privacidad: jamás selecciona ni expone la columna `motivo` de `excepciones_agenda`.
  */
 export async function obtenerInsumosDisponibilidadNegocio(
   env: SupabaseEnv,
@@ -83,6 +91,7 @@ export async function obtenerInsumosDisponibilidadNegocio(
     serviciosRes,
     peluquerosRes,
     especialidadesRes,
+    horariosNegocioDiaRes,
     horariosRes,
     excepcionesRes,
     turnosRes,
@@ -104,9 +113,14 @@ export async function obtenerInsumosDisponibilidadNegocio(
       .order('nombre', { ascending: true }),
     supabase
       .from('peluquero_servicios')
-      .select('peluquero_id')
+      .select('peluquero_id, servicio_id')
+      .eq('negocio_id', negocioId),
+    supabase
+      .from('horarios_negocio')
+      .select('id')
       .eq('negocio_id', negocioId)
-      .eq('servicio_id', servicioId),
+      .eq('dia_semana', diaSemana)
+      .is('eliminado_el', null),
     supabase
       .from('horarios_peluquero')
       .select('peluquero_id, dia_semana, hora_inicio, hora_fin')
@@ -138,7 +152,12 @@ export async function obtenerInsumosDisponibilidadNegocio(
   }
   if (especialidadesRes.error) {
     throw new Error(
-      `Error al leer especialidades del servicio: ${especialidadesRes.error.message}`,
+      `Error al leer especialidades del equipo: ${especialidadesRes.error.message}`,
+    );
+  }
+  if (horariosNegocioDiaRes.error) {
+    throw new Error(
+      `Error al leer horario habitual del local: ${horariosNegocioDiaRes.error.message}`,
     );
   }
   if (horariosRes.error) {
@@ -162,13 +181,32 @@ export async function obtenerInsumosDisponibilidadNegocio(
     precio_actual: Number(s.precio_actual),
   }));
 
+  const duracionPorServicioId = new Map(
+    serviciosActivos.map((s) => [s.id, s.duracion_minutos]),
+  );
+
   const peluquerosActivos = (peluquerosRes.data ?? []) as PeluqueroActivoResumen[];
+  const especialidades = (especialidadesRes.data ?? []) as EspecialidadRaw[];
 
   const peluqueroIdsDelServicio = new Set(
-    ((especialidadesRes.data ?? []) as Array<{ peluquero_id: string }>).map(
-      (r) => r.peluquero_id,
-    ),
+    especialidades
+      .filter((r) => r.servicio_id === servicioId)
+      .map((r) => r.peluquero_id),
   );
+
+  const duracionesServiciosPorPeluquero: Record<string, number[]> = {};
+  for (const rel of especialidades) {
+    const duracion = duracionPorServicioId.get(rel.servicio_id);
+    if (duracion === undefined) {
+      continue;
+    }
+    const lista = duracionesServiciosPorPeluquero[rel.peluquero_id] ?? [];
+    lista.push(duracion);
+    duracionesServiciosPorPeluquero[rel.peluquero_id] = lista;
+  }
+
+  const localAbiertoHabitualmenteDia =
+    (horariosNegocioDiaRes.data ?? []).length > 0;
 
   const horariosPeluqueroDia = (
     (horariosRes.data ?? []) as unknown as HorarioPeluqueroRaw[]
@@ -202,6 +240,8 @@ export async function obtenerInsumosDisponibilidadNegocio(
     serviciosActivos,
     peluquerosActivos,
     peluqueroIdsDelServicio,
+    duracionesServiciosPorPeluquero,
+    localAbiertoHabitualmenteDia,
     horariosPeluqueroDia,
     excepcionesFecha,
     turnosConfirmadosRango,

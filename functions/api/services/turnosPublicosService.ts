@@ -168,6 +168,7 @@ export async function crearReservaPublica(
     turnos: insumos.turnosConfirmadosRango,
     peluqueroId: input.peluquero_id,
     duracionMinimaServicioMinutos: duracionMinimaLocal,
+    duracionesServiciosPorPeluquero: insumos.duracionesServiciosPorPeluquero,
     ahora,
   });
 

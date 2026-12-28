@@ -10,6 +10,7 @@ import {
   obtenerNegocioActivoPorId,
 } from '../repositories/negociosRepository';
 import { listarServiciosPublicosActivosPorNegocio } from '../repositories/serviciosRepository';
+import { listarIdsPeluquerosActivosPorNegocio } from '../repositories/usuariosRepository';
 import type { EnvBindings, NegocioTenant } from '../types';
 
 export type NegocioAdminResult<T> =
@@ -85,11 +86,13 @@ export async function obtenerPerfilPublicoNegocio(
   env: EnvBindings,
   tenant: NegocioTenant,
 ): Promise<PerfilPublicoNegocioData> {
-  const [horariosRaw, galeria, servicios] = await Promise.all([
-    listarHorariosNegocioActivos(env, tenant.id),
-    listarGaleriaPublicaPorNegocio(env, tenant.id, tenant.max_fotos_galeria),
-    listarServiciosPublicosActivosPorNegocio(env, tenant.id),
-  ]);
+  const [horariosRaw, galeria, servicios, idsPeluquerosActivos] =
+    await Promise.all([
+      listarHorariosNegocioActivos(env, tenant.id),
+      listarGaleriaPublicaPorNegocio(env, tenant.id, tenant.max_fotos_galeria),
+      listarServiciosPublicosActivosPorNegocio(env, tenant.id),
+      listarIdsPeluquerosActivosPorNegocio(env, tenant.id),
+    ]);
 
   return {
     negocio: {
@@ -120,5 +123,6 @@ export async function obtenerPerfilPublicoNegocio(
     })),
     galeria,
     servicios,
+    total_peluqueros_activos: idsPeluquerosActivos.length,
   };
 }

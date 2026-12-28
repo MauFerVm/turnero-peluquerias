@@ -17,16 +17,8 @@ interface ServicioRowRaw {
   actualizado_el: string;
 }
 
-const SERVICIO_SELECT_COLUMNS = [
-  'id',
-  'nombre',
-  'descripcion',
-  'duracion_minutos',
-  'precio_actual',
-  'activo',
-  'creado_el',
-  'actualizado_el',
-].join(', ');
+const SERVICIO_SELECT_COLUMNS =
+  'id, nombre, descripcion, duracion_minutos, precio_actual, activo, creado_el, actualizado_el';
 
 function normalizarServicioRow(row: ServicioRowRaw): ServicioItem {
   return {
@@ -64,7 +56,8 @@ export async function listarServiciosPorNegocio(
 
 /**
  * Lista en modo solo lectura los servicios activos (`activo = true`, `eliminado_el IS NULL`)
- * del negocio para la landing pública y el flujo de reservas.
+ * del negocio que tengan al menos 1 profesional activo (`es_peluquero = true`, `activo = true`,
+ * `eliminado_el IS NULL`) asignado en `peluquero_servicios`.
  */
 export async function listarServiciosPublicosActivosPorNegocio(
   env: SupabaseEnv,
@@ -72,33 +65,66 @@ export async function listarServiciosPublicosActivosPorNegocio(
 ): Promise<ServicioPublicoItem[]> {
   const supabase = getSupabaseAdminClient(env);
 
-  const { data, error } = await supabase
-    .from('servicios')
-    .select('id, nombre, descripcion, duracion_minutos, precio_actual')
-    .eq('negocio_id', negocioId)
-    .eq('activo', true)
-    .is('eliminado_el', null)
-    .order('nombre', { ascending: true });
+  const [serviciosRes, peluquerosRes, relacionesRes] = await Promise.all([
+    supabase
+      .from('servicios')
+      .select('id, nombre, descripcion, duracion_minutos, precio_actual')
+      .eq('negocio_id', negocioId)
+      .eq('activo', true)
+      .is('eliminado_el', null)
+      .order('nombre', { ascending: true }),
+    supabase
+      .from('usuarios')
+      .select('id')
+      .eq('negocio_id', negocioId)
+      .eq('es_peluquero', true)
+      .eq('activo', true)
+      .is('eliminado_el', null),
+    supabase
+      .from('peluquero_servicios')
+      .select('peluquero_id, servicio_id')
+      .eq('negocio_id', negocioId),
+  ]);
 
-  if (error) {
-    throw new Error(`Error al listar servicios públicos: ${error.message}`);
+  if (serviciosRes.error) {
+    throw new Error(`Error al listar servicios públicos: ${serviciosRes.error.message}`);
+  }
+  if (peluquerosRes.error) {
+    throw new Error(
+      `Error al verificar profesionales activos de servicios: ${peluquerosRes.error.message}`,
+    );
+  }
+  if (relacionesRes.error) {
+    throw new Error(
+      `Error al verificar asignaciones de servicios públicos: ${relacionesRes.error.message}`,
+    );
   }
 
-  return (
-    (data ?? []) as unknown as Array<{
-      id: string;
-      nombre: string;
-      descripcion: string | null;
-      duracion_minutos: number | string;
-      precio_actual: number | string;
-    }>
-  ).map((row) => ({
-    id: row.id,
-    nombre: row.nombre,
-    descripcion: row.descripcion ?? null,
-    duracion_minutos: Number(row.duracion_minutos),
-    precio_actual: Number(row.precio_actual),
-  }));
+  const peluquerosActivosIds = new Set(
+    ((peluquerosRes.data ?? []) as Array<{ id: string }>).map((p) => p.id),
+  );
+  if (peluquerosActivosIds.size === 0) return [];
+
+  const serviciosConProfesionalActivo = new Set(
+    ((relacionesRes.data ?? []) as PeluqueroServicioRelacion[])
+      .filter((rel) => peluquerosActivosIds.has(rel.peluquero_id))
+      .map((rel) => rel.servicio_id),
+  );
+
+  type ServicioPublicoRaw = Pick<
+    ServicioRowRaw,
+    'id' | 'nombre' | 'descripcion' | 'duracion_minutos' | 'precio_actual'
+  >;
+
+  return ((serviciosRes.data ?? []) as unknown as ServicioPublicoRaw[])
+    .filter((row) => serviciosConProfesionalActivo.has(row.id))
+    .map((row) => ({
+      id: row.id,
+      nombre: row.nombre,
+      descripcion: row.descripcion ?? null,
+      duracion_minutos: Number(row.duracion_minutos),
+      precio_actual: Number(row.precio_actual),
+    }));
 }
 
 export async function insertarServicio(

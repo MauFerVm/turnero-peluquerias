@@ -1,12 +1,15 @@
 import type {
   ConsultarDisponibilidadPublicaQuery,
   DisponibilidadPublicaData,
+  MotivoSinDisponibilidad,
 } from '../../../shared/schemas/disponibilidad';
 import { obtenerInsumosDisponibilidadNegocio } from '../repositories/disponibilidadRepository';
 import type { EnvBindings } from '../types';
 import { cordobaLocalAIsoUtc, sumarDiasCalendario } from '../utils/timezone';
 import {
   calcularDisponibilidad,
+  type ExcepcionDisponibilidad,
+  type FranjaHorarioPeluqueroDisponibilidad,
   obtenerDiaSemanaCordoba,
 } from './disponibilidad';
 
@@ -22,6 +25,58 @@ export class DisponibilidadValidacionError extends Error {
     super(mensaje);
     this.name = 'DisponibilidadValidacionError';
   }
+}
+
+/**
+ * Clasifica de forma genérica (sin exponer jamás el campo interno `motivo`) por qué
+ * una consulta pública de disponibilidad devolvió `slots = []`.
+ */
+export function resolverMotivoSinDisponibilidad(params: {
+  tieneSlots: boolean;
+  localAbiertoHabitualmenteDia: boolean;
+  peluquerosEvaluadosIds: readonly string[];
+  horariosPeluqueroDia: readonly FranjaHorarioPeluqueroDisponibilidad[];
+  excepcionesFecha: readonly ExcepcionDisponibilidad[];
+}): MotivoSinDisponibilidad | null {
+  if (params.tieneSlots) {
+    return null;
+  }
+
+  if (!params.localAbiertoHabitualmenteDia) {
+    return 'DIA_HABITUAL_CERRADO';
+  }
+
+  const vigentes = params.excepcionesFecha.filter((e) => e.eliminado_el == null);
+  const esDiaCompleto = (e: ExcepcionDisponibilidad) =>
+    e.hora_inicio === null || e.hora_fin === null;
+
+  if (vigentes.some((e) => e.peluquero_id === null && esDiaCompleto(e))) {
+    return 'LOCAL_CERRADO_EXCEPCION';
+  }
+
+  const tieneExcepcionDiaCompletoPeluquero = (peluqueroId: string) =>
+    vigentes.some((e) => e.peluquero_id === peluqueroId && esDiaCompleto(e));
+
+  const evaluados = params.peluquerosEvaluadosIds;
+  if (evaluados.length > 0) {
+    if (evaluados.every(tieneExcepcionDiaCompletoPeluquero)) {
+      return 'PELUQUERO_NO_ATIENDE_EXCEPCION';
+    }
+
+    const conHorarioDia = evaluados.filter((id) =>
+      params.horariosPeluqueroDia.some(
+        (h) => h.eliminado_el == null && h.peluquero_id === id,
+      ),
+    );
+    if (
+      conHorarioDia.length > 0 &&
+      conHorarioDia.every(tieneExcepcionDiaCompletoPeluquero)
+    ) {
+      return 'PELUQUERO_NO_ATIENDE_EXCEPCION';
+    }
+  }
+
+  return 'SIN_CUPOS';
 }
 
 export async function obtenerDisponibilidadPublica(
@@ -83,16 +138,30 @@ export async function obtenerDisponibilidadPublica(
     }
   }
 
+  const peluquerosHabilitadosIds = peluquerosHabilitados.map((p) => p.id);
+
   const calculada = calcularDisponibilidad({
     fecha,
     duracionMinutos: servicio.duracion_minutos,
-    peluquerosHabilitadosIds: peluquerosHabilitados.map((p) => p.id),
+    peluquerosHabilitadosIds,
     horariosPeluquero: insumos.horariosPeluqueroDia,
     excepciones: insumos.excepcionesFecha,
     turnos: insumos.turnosConfirmadosRango,
     peluqueroId: peluqueroFiltroId,
     duracionMinimaServicioMinutos: duracionMinimaLocal,
+    duracionesServiciosPorPeluquero: insumos.duracionesServiciosPorPeluquero,
     ahora,
+  });
+
+  const peluquerosEvaluadosIds =
+    peluqueroFiltroId !== null ? [peluqueroFiltroId] : peluquerosHabilitadosIds;
+
+  const motivoSinDisponibilidad = resolverMotivoSinDisponibilidad({
+    tieneSlots: calculada.slots.length > 0,
+    localAbiertoHabitualmenteDia: insumos.localAbiertoHabitualmenteDia,
+    peluquerosEvaluadosIds,
+    horariosPeluqueroDia: insumos.horariosPeluqueroDia,
+    excepcionesFecha: insumos.excepcionesFecha,
   });
 
   return {
@@ -103,5 +172,6 @@ export async function obtenerDisponibilidadPublica(
     peluquero_filtro_id: peluqueroFiltroId,
     peluqueros_habilitados: peluquerosHabilitados,
     slots: calculada.slots,
+    motivo_sin_disponibilidad: motivoSinDisponibilidad,
   };
 }

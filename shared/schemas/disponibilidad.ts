@@ -42,6 +42,12 @@ export interface SlotPublicoDisponible {
   peluquero_recomendado_id: string | null;
 }
 
+export type MotivoSinDisponibilidad =
+  | 'DIA_HABITUAL_CERRADO'
+  | 'LOCAL_CERRADO_EXCEPCION'
+  | 'PELUQUERO_NO_ATIENDE_EXCEPCION'
+  | 'SIN_CUPOS';
+
 export interface DisponibilidadPublicaData {
   fecha: string;
   dia_semana: DiaSemana;
@@ -55,4 +61,5 @@ export interface DisponibilidadPublicaData {
   peluquero_filtro_id: string | null;
   peluqueros_habilitados: PeluqueroActivoResumen[];
   slots: SlotPublicoDisponible[];
+  motivo_sin_disponibilidad: MotivoSinDisponibilidad | null;
 }

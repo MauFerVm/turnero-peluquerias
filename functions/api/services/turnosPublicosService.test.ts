@@ -64,6 +64,11 @@ function crearInsumosBase(): InsumosDisponibilidadNegocio {
       { id: PELUQUERO_BRUNO_ID, nombre: 'Bruno', apellido: 'Díaz' },
     ],
     peluqueroIdsDelServicio: new Set([PELUQUERO_ANA_ID, PELUQUERO_BRUNO_ID]),
+    duracionesServiciosPorPeluquero: {
+      [PELUQUERO_ANA_ID]: [45, 30],
+      [PELUQUERO_BRUNO_ID]: [45, 30],
+    },
+    localAbiertoHabitualmenteDia: true,
     horariosPeluqueroDia: [
       { peluquero_id: PELUQUERO_ANA_ID, dia_semana: 2, hora_inicio: '09:00', hora_fin: '13:00' },
       { peluquero_id: PELUQUERO_BRUNO_ID, dia_semana: 2, hora_inicio: '09:00', hora_fin: '13:00' },
