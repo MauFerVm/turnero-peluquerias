@@ -26,6 +26,7 @@ export async function fetchDisponibilidadPublica(params: {
   fecha: string;
   servicioId: string;
   peluqueroId?: PreferenciaProfesional | null;
+  excluirToken?: string | null;
   signal?: AbortSignal;
 }): Promise<DisponibilidadPublicaData> {
   const searchParams = new URLSearchParams({
@@ -35,6 +36,9 @@ export async function fetchDisponibilidadPublica(params: {
 
   if (params.peluqueroId && params.peluqueroId !== 'cualquiera') {
     searchParams.set('peluquero_id', params.peluqueroId);
+  }
+  if (params.excluirToken) {
+    searchParams.set('excluir_token', params.excluirToken);
   }
 
   return apiGet<DisponibilidadPublicaResponse, DisponibilidadPublicaData>(

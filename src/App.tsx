@@ -15,6 +15,7 @@ import {
   PublicLandingPage,
   RUTA_RESERVA_PUBLICA,
 } from './features/public-booking/PublicLandingPage';
+import { TurnoAutogestionPage } from './features/self-service/TurnoAutogestionPage';
 import { usePathname } from './lib/router';
 
 interface NegocioApiResponse {
@@ -29,8 +30,18 @@ interface NegocioApiResponse {
   error?: string;
 }
 
+function extraerTokenAutogestion(pathname: string): string | null {
+  const match = /^\/turno\/([^/]+)$/.exec(pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
 function esRutaAutogestionTurno(pathname: string): boolean {
-  return /^\/turno\/[^/]+$/.test(pathname);
+  return extraerTokenAutogestion(pathname) !== null;
 }
 
 function esRutaAccesoOculto(pathname: string): boolean {
@@ -141,21 +152,16 @@ export function App() {
     );
   }
 
+  const tokenAutogestion = extraerTokenAutogestion(pathname);
+
   return (
     <div className="flex min-h-screen flex-col">
-      {esRutaAutogestionTurno(pathname) ? (
-        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12">
-          <section className="ui-card p-6 shadow-sm">
-            <h1 className="text-lg font-bold">Autogestión de turno</h1>
-            <p
-              className="mt-1.5 text-sm"
-              style={{ color: 'var(--color-brand-text-muted)' }}
-            >
-              La consulta, reprogramación y cancelación por enlace seguro (
-              <code>/turno/:token</code>) se conectará en el Paso 7.
-            </p>
-          </section>
-        </main>
+      {tokenAutogestion !== null ? (
+        <TurnoAutogestionPage
+          token={tokenAutogestion}
+          negocioPublico={negocio}
+          horariosNegocio={horarios}
+        />
       ) : esRutaReservaPublica(pathname) ? (
         <PublicBookingPage
           negocio={negocio}
