@@ -4,6 +4,7 @@ import type {
   MotivoSinDisponibilidad,
 } from '../../../shared/schemas/disponibilidad';
 import { obtenerInsumosDisponibilidadNegocio } from '../repositories/disponibilidadRepository';
+import { buscarTurnoConfirmadoVigentePorToken } from '../repositories/turnosAutogestionRepository';
 import type { EnvBindings } from '../types';
 import { cordobaLocalAIsoUtc, sumarDiasCalendario } from '../utils/timezone';
 import {
@@ -85,7 +86,12 @@ export async function obtenerDisponibilidadPublica(
   query: ConsultarDisponibilidadPublicaQuery,
   ahora: Date = new Date(),
 ): Promise<DisponibilidadPublicaData> {
-  const { fecha, servicio_id: servicioId, peluquero_id: peluqueroFiltroId } = query;
+  const {
+    fecha,
+    servicio_id: servicioId,
+    peluquero_id: peluqueroFiltroId,
+    excluir_token: excluirToken,
+  } = query;
   const diaSemana = obtenerDiaSemanaCordoba(fecha);
 
   const rangoDiaInicioUtcIso = cordobaLocalAIsoUtc(fecha, '00:00');
@@ -94,21 +100,41 @@ export async function obtenerDisponibilidadPublica(
     '00:00',
   );
 
-  const insumos = await obtenerInsumosDisponibilidadNegocio(env, {
-    negocioId,
-    fecha,
-    diaSemana,
-    servicioId,
-    rangoDiaInicioUtcIso,
-    rangoDiaFinUtcIso,
-  });
+  const [insumos, turnoExcluido] = await Promise.all([
+    obtenerInsumosDisponibilidadNegocio(env, {
+      negocioId,
+      fecha,
+      diaSemana,
+      servicioId,
+      rangoDiaInicioUtcIso,
+      rangoDiaFinUtcIso,
+    }),
+    excluirToken
+      ? buscarTurnoConfirmadoVigentePorToken(env, {
+          negocioId,
+          token: excluirToken,
+        })
+      : Promise.resolve(null),
+  ]);
 
-  const servicio = insumos.serviciosActivos.find((s) => s.id === servicioId);
-  if (!servicio) {
+  const servicioBase = insumos.serviciosActivos.find((s) => s.id === servicioId);
+  if (!servicioBase) {
     throw new DisponibilidadNoEncontradoError(
       'El servicio solicitado no existe o no se encuentra disponible.',
     );
   }
+
+  // Al reprogramar se usa la duración congelada del turno y se ignora su propio bloqueo.
+  const servicio =
+    turnoExcluido && turnoExcluido.servicio_id === servicioId
+      ? {
+          ...servicioBase,
+          duracion_minutos: turnoExcluido.duracion_minutos_historica,
+        }
+      : servicioBase;
+  const turnosParaCalculo = turnoExcluido
+    ? insumos.turnosConfirmadosRango.filter((t) => t.id !== turnoExcluido.id)
+    : insumos.turnosConfirmadosRango;
 
   const duracionMinimaLocal = Math.min(
     ...insumos.serviciosActivos.map((s) => s.duracion_minutos),
@@ -146,7 +172,7 @@ export async function obtenerDisponibilidadPublica(
     peluquerosHabilitadosIds,
     horariosPeluquero: insumos.horariosPeluqueroDia,
     excepciones: insumos.excepcionesFecha,
-    turnos: insumos.turnosConfirmadosRango,
+    turnos: turnosParaCalculo,
     peluqueroId: peluqueroFiltroId,
     duracionMinimaServicioMinutos: duracionMinimaLocal,
     duracionesServiciosPorPeluquero: insumos.duracionesServiciosPorPeluquero,

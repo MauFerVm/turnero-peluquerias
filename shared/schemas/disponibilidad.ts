@@ -19,6 +19,16 @@ const peluqueroFiltroQuerySchema = z.preprocess(
     .transform((val) => val ?? null),
 );
 
+const excluirTokenQuerySchema = z.preprocess(
+  (val) =>
+    typeof val === 'string' && val.trim() !== '' ? val.trim() : undefined,
+  z
+    .string()
+    .uuid('El token a excluir no es un UUID válido.')
+    .optional()
+    .transform((val) => val ?? null),
+);
+
 export const consultarDisponibilidadPublicaQuerySchema = z.object({
   fecha: fechaCalendarioIsoSchema,
   servicio_id: z
@@ -26,6 +36,11 @@ export const consultarDisponibilidadPublicaQuerySchema = z.object({
     .trim()
     .uuid('El identificador del servicio no es un UUID válido.'),
   peluquero_id: peluqueroFiltroQuerySchema,
+  /**
+   * Token de autogestión del turno propio a ignorar en el cálculo (reprogramación el mismo día).
+   * Nunca expone IDs internos: el backend resuelve el turno por `token_autogestion + negocio_id`.
+   */
+  excluir_token: excluirTokenQuerySchema,
 });
 
 export type ConsultarDisponibilidadPublicaQuery = z.infer<

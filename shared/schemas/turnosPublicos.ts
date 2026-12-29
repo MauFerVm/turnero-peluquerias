@@ -3,7 +3,7 @@ import { fechaCalendarioIsoSchema } from './excepciones';
 import { horaMinutoSchema, type PeluqueroActivoResumen } from './horarios';
 import { normalizarCelularArgentina } from './negocio';
 
-const peluqueroReservaOpcionalSchema = z.preprocess(
+export const peluqueroReservaOpcionalSchema = z.preprocess(
   (val) => {
     if (val === undefined || val === null) return null;
     if (typeof val !== 'string') return val;

@@ -56,6 +56,7 @@ interface ExcepcionRaw {
 }
 
 interface TurnoRaw {
+  id: string;
   peluquero_id: string;
   fecha_hora_inicio: string;
   fecha_hora_fin: string;
@@ -136,7 +137,7 @@ export async function obtenerInsumosDisponibilidadNegocio(
       .gte('fecha_fin', fecha),
     supabase
       .from('turnos')
-      .select('peluquero_id, fecha_hora_inicio, fecha_hora_fin')
+      .select('id, peluquero_id, fecha_hora_inicio, fecha_hora_fin')
       .eq('negocio_id', negocioId)
       .eq('estado', 'confirmado')
       .is('eliminado_el', null)
@@ -230,6 +231,7 @@ export async function obtenerInsumosDisponibilidadNegocio(
   const turnosConfirmadosRango = (
     (turnosRes.data ?? []) as unknown as TurnoRaw[]
   ).map((t) => ({
+    id: t.id,
     peluquero_id: t.peluquero_id,
     fecha_hora_inicio: t.fecha_hora_inicio,
     fecha_hora_fin: t.fecha_hora_fin,

@@ -19,6 +19,7 @@ publicDisponibilidadRoutes.get('/', async (c) => {
     fecha: c.req.query('fecha'),
     servicio_id: c.req.query('servicio_id'),
     peluquero_id: c.req.query('peluquero_id'),
+    excluir_token: c.req.query('excluir_token'),
   });
 
   if (!queryParsed.success) {

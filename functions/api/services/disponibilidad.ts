@@ -48,6 +48,8 @@ export interface ExcepcionDisponibilidad {
 }
 
 export interface TurnoOcupadoDisponibilidad {
+  /** ID interno opcional (solo uso server-side para excluir el propio turno al reprogramar). */
+  id?: string;
   peluquero_id: string;
   fecha_hora_inicio: string;
   fecha_hora_fin: string;

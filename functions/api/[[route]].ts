@@ -14,6 +14,7 @@ import { healthRoutes } from './routes/health';
 import { publicDisponibilidadRoutes } from './routes/publicDisponibilidad';
 import { publicNegocioRoutes } from './routes/publicNegocio';
 import { publicTurnosRoutes } from './routes/publicTurnos';
+import { publicTurnosAutogestionRoutes } from './routes/publicTurnosAutogestion';
 import type { ApiEnv } from './types';
 
 const app = new Hono<ApiEnv>().basePath('/api');
@@ -21,10 +22,10 @@ const app = new Hono<ApiEnv>().basePath('/api');
 app.route('/health', healthRoutes);
 app.route('/public/negocio', publicNegocioRoutes);
 
-// Bloqueo automático para negocios en estado `pausado` o `baja`:
-// - Bloquea reservas nuevas (POST /api/public/turnos), reprogramaciones y login (/api/auth/*)
-// - Deja pasar únicamente consulta (GET /api/public/turnos/:token) y cancelación
-//   (POST /api/public/turnos/:token/cancelar) para turnos existentes.
+// Bloqueo automático por estado del negocio (ver `evaluarAccesoPorEstadoNegocio`):
+// - `pausado`: bloquea reservas nuevas, login y reprogramaciones (403 REPROGRAMACION_NO_DISPONIBLE);
+//   deja pasar consulta (GET /api/public/turnos/:token) y cancelación (POST .../cancelar).
+// - `baja`: bloquea todo, incluida la autogestión por token.
 app.use('/public/disponibilidad', tenantResolver, tenantStatusGuard);
 app.use('/public/disponibilidad/*', tenantResolver, tenantStatusGuard);
 app.use('/public/turnos', tenantResolver, tenantStatusGuard);
@@ -53,6 +54,7 @@ app.use(
 
 app.route('/public/disponibilidad', publicDisponibilidadRoutes);
 app.route('/public/turnos', publicTurnosRoutes);
+app.route('/public/turnos', publicTurnosAutogestionRoutes);
 app.route('/auth', authRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
