@@ -61,6 +61,7 @@ export type MotivoSinDisponibilidad =
   | 'DIA_HABITUAL_CERRADO'
   | 'LOCAL_CERRADO_EXCEPCION'
   | 'PELUQUERO_NO_ATIENDE_EXCEPCION'
+  | 'PELUQUERO_DIA_HABITUAL_CERRADO'
   | 'SIN_CUPOS';
 
 export interface DisponibilidadPublicaData {

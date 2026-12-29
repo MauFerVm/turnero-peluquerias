@@ -69,10 +69,10 @@ export function resolverMotivoSinDisponibilidad(params: {
         (h) => h.eliminado_el == null && h.peluquero_id === id,
       ),
     );
-    if (
-      conHorarioDia.length > 0 &&
-      conHorarioDia.every(tieneExcepcionDiaCompletoPeluquero)
-    ) {
+    if (conHorarioDia.length === 0) {
+      return 'PELUQUERO_DIA_HABITUAL_CERRADO';
+    }
+    if (conHorarioDia.every(tieneExcepcionDiaCompletoPeluquero)) {
       return 'PELUQUERO_NO_ATIENDE_EXCEPCION';
     }
   }

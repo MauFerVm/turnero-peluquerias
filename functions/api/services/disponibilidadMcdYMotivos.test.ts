@@ -297,4 +297,82 @@ describe('resolverMotivoSinDisponibilidad (mensajes genéricos sin exponer motiv
       }),
     ).toBe('SIN_CUPOS');
   });
+
+  it('clasifica PELUQUERO_DIA_HABITUAL_CERRADO cuando el local abre sábado pero el profesional (o todos) no tiene horario habitual ese día', () => {
+    // 2027-01-02 es Sábado (dia_semana = 6); pel-1 no tiene franjas cargadas el sábado
+    expect(
+      resolverMotivoSinDisponibilidad({
+        tieneSlots: false,
+        localAbiertoHabitualmenteDia: true,
+        peluquerosEvaluadosIds: ['pel-1'],
+        horariosPeluqueroDia: [],
+        excepcionesFecha: [],
+      }),
+    ).toBe('PELUQUERO_DIA_HABITUAL_CERRADO');
+
+    // En modo 'cualquiera' cuando ningún habilitado trabaja ese sábado
+    expect(
+      resolverMotivoSinDisponibilidad({
+        tieneSlots: false,
+        localAbiertoHabitualmenteDia: true,
+        peluquerosEvaluadosIds: ['pel-1', 'pel-2'],
+        horariosPeluqueroDia: [],
+        excepcionesFecha: [],
+      }),
+    ).toBe('PELUQUERO_DIA_HABITUAL_CERRADO');
+  });
+
+  it('en sábado abierto: profesional con horario lleno devuelve SIN_CUPOS y "cualquiera" con otro profesional activo devuelve slots normales', () => {
+    const fechaSabado = '2027-01-02'; // dia_semana = 6
+    const horarioSabadoPel2: FranjaHorarioPeluqueroDisponibilidad[] = [
+      { peluquero_id: 'pel-2', dia_semana: 6, hora_inicio: '09:00', hora_fin: '11:00' },
+    ];
+
+    // pel-2 trabaja sábado 09:00–11:00 pero tiene todo ocupado -> SIN_CUPOS
+    const resLleno = calcularDisponibilidad({
+      fecha: fechaSabado,
+      duracionMinutos: 60,
+      peluquerosHabilitadosIds: ['pel-2'],
+      horariosPeluquero: horarioSabadoPel2,
+      turnos: [
+        {
+          peluquero_id: 'pel-2',
+          fecha_hora_inicio: cordobaLocalAIsoUtc(fechaSabado, '09:00'),
+          fecha_hora_fin: cordobaLocalAIsoUtc(fechaSabado, '11:00'),
+          estado: 'confirmado',
+        },
+      ],
+      ahora: AHORA_DIA_PREVIO,
+    });
+    expect(resLleno.slots).toEqual([]);
+    expect(
+      resolverMotivoSinDisponibilidad({
+        tieneSlots: false,
+        localAbiertoHabitualmenteDia: true,
+        peluquerosEvaluadosIds: ['pel-2'],
+        horariosPeluqueroDia: horarioSabadoPel2,
+        excepcionesFecha: [],
+      }),
+    ).toBe('SIN_CUPOS');
+
+    // 'cualquiera' con pel-1 (no trabaja sábado) y pel-2 (sí trabaja sábado libre) -> slots normales y motivo null
+    const resCualquiera = calcularDisponibilidad({
+      fecha: fechaSabado,
+      duracionMinutos: 60,
+      peluquerosHabilitadosIds: ['pel-1', 'pel-2'],
+      horariosPeluquero: horarioSabadoPel2,
+      duracionesServiciosPorPeluquero: { 'pel-1': [60], 'pel-2': [60] },
+      ahora: AHORA_DIA_PREVIO,
+    });
+    expect(resCualquiera.slots.map((s) => s.hora_inicio)).toEqual(['09:00', '10:00']);
+    expect(
+      resolverMotivoSinDisponibilidad({
+        tieneSlots: resCualquiera.slots.length > 0,
+        localAbiertoHabitualmenteDia: true,
+        peluquerosEvaluadosIds: ['pel-1', 'pel-2'],
+        horariosPeluqueroDia: horarioSabadoPel2,
+        excepcionesFecha: [],
+      }),
+    ).toBeNull();
+  });
 });

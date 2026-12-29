@@ -3,9 +3,9 @@ import type {
   MotivoSinDisponibilidad,
   SlotPublicoDisponible,
 } from '../../../shared/schemas/disponibilidad';
-import {
-  NOMBRES_DIA_SEMANA,
-  type PeluqueroActivoResumen,
+import type {
+  DiaSemana,
+  PeluqueroActivoResumen,
 } from '../../../shared/schemas/horarios';
 import type { HorarioPublicoNegocioItem } from '../../../shared/schemas/negocio';
 import {
@@ -35,11 +35,22 @@ export interface SelectorFechaHorarioProps {
   onReintentarSlots: () => void;
 }
 
+const NOMBRES_DIA_PLURAL: Record<DiaSemana, string> = {
+  0: 'domingos',
+  1: 'lunes',
+  2: 'martes',
+  3: 'miércoles',
+  4: 'jueves',
+  5: 'viernes',
+  6: 'sábados',
+};
+
 function resolverMensajeSinDisponibilidad(params: {
   motivo: MotivoSinDisponibilidad | null;
   esDiaCerradoEnNegocio: boolean;
-  nombreDiaSeleccionado: string;
+  diaPlural: string;
   nombreProfesionalElegido: string | null;
+  tieneOtrosProfesionales: boolean;
 }): { titulo: string; detalle: string } {
   const motivoEfectivo: MotivoSinDisponibilidad =
     params.motivo ??
@@ -48,7 +59,7 @@ function resolverMensajeSinDisponibilidad(params: {
   switch (motivoEfectivo) {
     case 'DIA_HABITUAL_CERRADO':
       return {
-        titulo: `El local no atiende habitualmente los ${params.nombreDiaSeleccionado.toLowerCase()}.`,
+        titulo: `El local no atiende habitualmente los ${params.diaPlural}.`,
         detalle: 'Seleccioná otro día abierto arriba para ver los turnos libres.',
       };
     case 'LOCAL_CERRADO_EXCEPCION':
@@ -62,6 +73,16 @@ function resolverMensajeSinDisponibilidad(params: {
           ? `${params.nombreProfesionalElegido} no atenderá en esta fecha.`
           : 'No hay profesionales atendiendo en esta fecha para este servicio.',
         detalle: 'Probá seleccionando otra fecha en el calendario para encontrar un turno disponible.',
+      };
+    case 'PELUQUERO_DIA_HABITUAL_CERRADO':
+      return {
+        titulo: params.nombreProfesionalElegido
+          ? `${params.nombreProfesionalElegido} no atiende los ${params.diaPlural}.`
+          : `Este servicio no cuenta con atención los ${params.diaPlural}.`,
+        detalle:
+          params.nombreProfesionalElegido && params.tieneOtrosProfesionales
+            ? 'Elegí otro día en el calendario o probá con otro profesional.'
+            : 'Elegí otro día en el calendario para ver los turnos libres.',
       };
     case 'SIN_CUPOS':
       return {
@@ -108,7 +129,7 @@ export function SelectorFechaHorario({
     : null;
 
   const diaSemanaFecha = obtenerDiaSemanaDeFechaIso(fechaSeleccionada);
-  const nombreDiaSeleccionado = NOMBRES_DIA_SEMANA[diaSemanaFecha];
+  const diaPlural = NOMBRES_DIA_PLURAL[diaSemanaFecha];
   const esDiaCerradoEnNegocio =
     horariosNegocio.length > 0 &&
     !horariosNegocio.some((h) => h.dia_semana === diaSemanaFecha);
@@ -116,8 +137,9 @@ export function SelectorFechaHorario({
   const mensajeVacio = resolverMensajeSinDisponibilidad({
     motivo: motivoSinDisponibilidad,
     esDiaCerradoEnNegocio,
-    nombreDiaSeleccionado,
+    diaPlural,
     nombreProfesionalElegido,
+    tieneOtrosProfesionales: peluquerosHabilitados.length > 1,
   });
 
   const puedeProbarCualquiera =
