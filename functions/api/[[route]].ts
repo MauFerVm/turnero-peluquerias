@@ -4,6 +4,7 @@ import { authGuard } from './middlewares/authGuard';
 import { rbacGuard } from './middlewares/rbacGuard';
 import { tenantResolver } from './middlewares/tenantResolver';
 import { tenantStatusGuard } from './middlewares/tenantStatusGuard';
+import { adminAgendaRoutes } from './routes/adminAgenda';
 import { adminEquipoRoutes } from './routes/adminEquipo';
 import { adminExcepcionesRoutes } from './routes/adminExcepciones';
 import { adminHorariosRoutes } from './routes/adminHorarios';
@@ -35,8 +36,24 @@ app.use('/auth/*', tenantResolver, tenantStatusGuard);
 
 // Rutas privadas del local: siempre cubiertas por tenantResolver y tenantStatusGuard
 // antes de validar sesión (authGuard) y permisos por rol en servidor (rbacGuard).
-app.use('/admin', tenantResolver, tenantStatusGuard, authGuard, rbacGuard('admin'));
-app.use('/admin/*', tenantResolver, tenantStatusGuard, authGuard, rbacGuard('admin'));
+app.use('/admin', tenantResolver, tenantStatusGuard, authGuard);
+app.use('/admin/*', tenantResolver, tenantStatusGuard, authGuard);
+
+// Módulos exclusivos de rol `admin`:
+app.use('/admin/servicios', rbacGuard('admin'));
+app.use('/admin/servicios/*', rbacGuard('admin'));
+app.use('/admin/equipo', rbacGuard('admin'));
+app.use('/admin/equipo/*', rbacGuard('admin'));
+app.use('/admin/negocio', rbacGuard('admin'));
+app.use('/admin/negocio/*', rbacGuard('admin'));
+app.use('/admin/horarios', rbacGuard('admin'));
+app.use('/admin/horarios/*', rbacGuard('admin'));
+
+// Agenda operativa: accesible para `admin` y `peluquero` (el servicio fuerza
+// `peluquero_id = auth.usuarioId` cuando `auth.rol !== 'admin'`).
+app.use('/admin/agenda', rbacGuard('admin', 'peluquero'));
+app.use('/admin/agenda/*', rbacGuard('admin', 'peluquero'));
+
 app.use(
   '/panel',
   tenantResolver,
@@ -56,6 +73,7 @@ app.route('/public/disponibilidad', publicDisponibilidadRoutes);
 app.route('/public/turnos', publicTurnosRoutes);
 app.route('/public/turnos', publicTurnosAutogestionRoutes);
 app.route('/auth', authRoutes);
+app.route('/admin/agenda', adminAgendaRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
 app.route('/admin/negocio', adminNegocioRoutes);

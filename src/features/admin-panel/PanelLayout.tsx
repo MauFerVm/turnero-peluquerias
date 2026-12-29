@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { UsuarioAutenticadoPublico } from '../../../shared/schemas/auth';
 import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate, usePathname } from '../../lib/router';
+import { AgendaSection } from './AgendaSection';
 import { DatosNegocioSection } from './DatosNegocioSection';
 import { EquipoSection } from './EquipoSection';
 import { ExcepcionesPanel } from './horarios/ExcepcionesPanel';
@@ -391,7 +392,14 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
             </span>
           </header>
 
-          {seccionActual.id === 'horarios' ? (
+          {seccionActual.id === 'agenda-local' ||
+          seccionActual.id === 'mi-agenda' ? (
+            <AgendaSection
+              key={seccionActual.id}
+              usuarioActual={usuarioPerfil}
+              soloAgendaPropia={seccionActual.id === 'mi-agenda'}
+            />
+          ) : seccionActual.id === 'horarios' ? (
             <HorariosSection />
           ) : seccionActual.id === 'excepciones' ? (
             <ExcepcionesPanel />
