@@ -8,6 +8,7 @@ import { adminAgendaRoutes } from './routes/adminAgenda';
 import { adminEquipoRoutes } from './routes/adminEquipo';
 import { adminEstadisticasRoutes } from './routes/adminEstadisticas';
 import { adminExcepcionesRoutes } from './routes/adminExcepciones';
+import { adminGaleriaRoutes } from './routes/adminGaleria';
 import { adminHorariosRoutes } from './routes/adminHorarios';
 import { adminNegocioRoutes } from './routes/adminNegocio';
 import { adminServiciosRoutes } from './routes/adminServicios';
@@ -49,6 +50,8 @@ app.use('/admin/negocio', rbacGuard('admin'));
 app.use('/admin/negocio/*', rbacGuard('admin'));
 app.use('/admin/horarios', rbacGuard('admin'));
 app.use('/admin/horarios/*', rbacGuard('admin'));
+app.use('/admin/galeria', rbacGuard('admin'));
+app.use('/admin/galeria/*', rbacGuard('admin'));
 
 // Agenda operativa y Estadísticas/Caja: accesibles para `admin` y `peluquero`
 // (los servicios fuerzan `peluquero_id = auth.usuarioId` cuando `auth.rol !== 'admin'`).
@@ -81,6 +84,7 @@ app.route('/admin/estadisticas', adminEstadisticasRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
 app.route('/admin/negocio', adminNegocioRoutes);
+app.route('/admin/galeria', adminGaleriaRoutes);
 app.route('/admin/horarios/excepciones', adminExcepcionesRoutes);
 app.route('/admin/horarios', adminHorariosRoutes);
 

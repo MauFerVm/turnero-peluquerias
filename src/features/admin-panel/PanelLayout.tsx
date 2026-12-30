@@ -6,6 +6,7 @@ import { AgendaSection } from './AgendaSection';
 import { DatosNegocioSection } from './DatosNegocioSection';
 import { EquipoSection } from './EquipoSection';
 import { EstadisticasSection } from './EstadisticasSection';
+import { GaleriaSection } from './GaleriaSection';
 import { ExcepcionesPanel } from './horarios/ExcepcionesPanel';
 import { HorariosSection } from './HorariosSection';
 import { construirMenuPorRol } from './panelMenuConfig';
@@ -296,6 +297,8 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
               usuarioActual={usuarioPerfil}
               onUsuarioActualizado={setUsuarioPerfil}
             />
+          ) : seccionActual.id === 'galeria' ? (
+            <GaleriaSection />
           ) : seccionActual.id === 'negocio' ? (
             <DatosNegocioSection />
           ) : (
