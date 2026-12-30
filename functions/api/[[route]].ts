@@ -48,13 +48,14 @@ app.use('/admin/equipo', rbacGuard('admin'));
 app.use('/admin/equipo/*', rbacGuard('admin'));
 app.use('/admin/negocio', rbacGuard('admin'));
 app.use('/admin/negocio/*', rbacGuard('admin'));
-app.use('/admin/horarios', rbacGuard('admin'));
-app.use('/admin/horarios/*', rbacGuard('admin'));
 app.use('/admin/galeria', rbacGuard('admin'));
 app.use('/admin/galeria/*', rbacGuard('admin'));
+app.on('PUT', '/admin/horarios/negocio', rbacGuard('admin'));
 
-// Agenda operativa y Estadísticas/Caja: accesibles para `admin` y `peluquero`
-// (los servicios fuerzan `peluquero_id = auth.usuarioId` cuando `auth.rol !== 'admin'`).
+// Módulos compartidos entre `admin` y `peluquero` (cada servicio valida pertenencia
+// estricta a `auth.usuarioId` cuando `auth.rol !== 'admin'`):
+app.use('/admin/horarios', rbacGuard('admin', 'peluquero'));
+app.use('/admin/horarios/*', rbacGuard('admin', 'peluquero'));
 app.use('/admin/agenda', rbacGuard('admin', 'peluquero'));
 app.use('/admin/agenda/*', rbacGuard('admin', 'peluquero'));
 app.use('/admin/estadisticas', rbacGuard('admin', 'peluquero'));

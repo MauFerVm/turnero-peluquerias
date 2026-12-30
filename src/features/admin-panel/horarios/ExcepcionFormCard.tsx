@@ -9,6 +9,8 @@ import { TimePopover24h } from './TimePopover24h';
 export interface ExcepcionFormCardProps {
   hoyCordoba: string;
   peluquerosActivos: readonly PeluqueroActivoResumen[];
+  /** Si se define (rol `peluquero`), oculta el selector de alcance y fija la excepción a este ID. */
+  peluqueroFijoId?: string | null;
   enviando: boolean;
   onErrorValidacion: (mensaje: string) => void;
   onLimpiarAvisos: () => void;
@@ -19,12 +21,13 @@ export interface ExcepcionFormCardProps {
 export function ExcepcionFormCard({
   hoyCordoba,
   peluquerosActivos,
+  peluqueroFijoId = null,
   enviando,
   onErrorValidacion,
   onLimpiarAvisos,
   onRegistrarExcepcion,
 }: ExcepcionFormCardProps) {
-  const mostrarSelectorAlcance = peluquerosActivos.length > 1;
+  const mostrarSelectorAlcance = !peluqueroFijoId && peluquerosActivos.length > 1;
 
   const [peluqueroId, setPeluqueroId] = useState<string>('');
   const [fechaInicio, setFechaInicio] = useState<string>(hoyCordoba);
@@ -63,7 +66,11 @@ export function ExcepcionFormCard({
     onLimpiarAvisos();
 
     const borrador = {
-      peluquero_id: mostrarSelectorAlcance && peluqueroId ? peluqueroId : null,
+      peluquero_id: peluqueroFijoId
+        ? peluqueroFijoId
+        : mostrarSelectorAlcance && peluqueroId
+          ? peluqueroId
+          : null,
       fecha_inicio: fechaInicio,
       fecha_fin: fechaFin,
       hora_inicio: esDiaCompleto ? null : horaInicio,
@@ -97,9 +104,11 @@ export function ExcepcionFormCard({
           Registrar nueva excepción o cierre
         </h3>
         <p className="mt-1 text-xs" style={{ color: 'var(--color-brand-text-muted)' }}>
-          {mostrarSelectorAlcance
-            ? 'Bloqueá un feriado o cierre de todo el salón, o registrá vacaciones y recortes horarios de un profesional puntual.'
-            : 'Registrá feriados, vacaciones, cierres de día completo o recortes parciales sobre la agenda del local.'}
+          {peluqueroFijoId
+            ? 'Registrá vacaciones, ausencias de día completo o recortes horarios puntuales sobre tu propia agenda.'
+            : mostrarSelectorAlcance
+              ? 'Bloqueá un feriado o cierre de todo el salón, o registrá vacaciones y recortes horarios de un profesional puntual.'
+              : 'Registrá feriados, vacaciones, cierres de día completo o recortes parciales sobre la agenda del local.'}
         </p>
       </div>
 

@@ -1,21 +1,26 @@
-import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { UsuarioAutenticadoPublico } from '../../../../shared/schemas/auth';
 import type {
   CrearExcepcionAgendaInput,
   ExcepcionAgendaItem,
   TurnoComprometidoItem,
 } from '../../../../shared/schemas/excepciones';
 import type { PeluqueroActivoResumen } from '../../../../shared/schemas/horarios';
-import { StatusNotice, type StatusNoticeVariant } from '../../../components/StatusNotice';
+import {
+  StatusNotice,
+  type StatusNoticeVariant,
+} from '../../../components/StatusNotice';
 import { ExcepcionFormCard } from './ExcepcionFormCard';
+import { ExcepcionItemCard } from './ExcepcionItemCard';
 import {
   crearExcepcionAdminApi,
-  describirRangoFechasAr,
   eliminarExcepcionAdminApi,
   obtenerExcepcionesAdminApi,
 } from './excepcionesApi';
 import { TurnosComprometidosModal } from './TurnosComprometidosModal';
 
 export interface ExcepcionesPanelProps {
+  usuarioActual?: UsuarioAutenticadoPublico;
   peluquerosActivosIniciales?: readonly PeluqueroActivoResumen[];
 }
 
@@ -25,27 +30,13 @@ interface ConflictoPendienteState {
   turnos: TurnoComprometidoItem[];
 }
 
-const BADGE_GLOBAL_STYLE: CSSProperties = {
-  backgroundColor: 'var(--color-brand-accent)',
-  borderColor: 'var(--color-brand-accent)',
-  color: 'var(--color-brand-accent-fg)',
-};
-
-const BADGE_NEUTRO_STYLE: CSSProperties = {
-  backgroundColor: 'var(--color-brand-surface)',
-  borderColor: 'var(--color-brand-border)',
-  color: 'var(--color-brand-text)',
-};
-
-const BADGE_DIA_COMPLETO_STYLE: CSSProperties = {
-  backgroundColor: 'var(--status-warning-bg)',
-  borderColor: 'var(--status-warning-border)',
-  color: 'var(--status-warning-text)',
-};
-
 export function ExcepcionesPanel({
+  usuarioActual,
   peluquerosActivosIniciales = [],
 }: ExcepcionesPanelProps = {}) {
+  const esModoPeluquero = usuarioActual?.rol === 'peluquero';
+  const peluqueroFijoId = esModoPeluquero ? usuarioActual.id : null;
+
   const [excepciones, setExcepciones] = useState<ExcepcionAgendaItem[]>([]);
   const [peluquerosActivos, setPeluquerosActivos] = useState<
     readonly PeluqueroActivoResumen[]
@@ -56,21 +47,27 @@ export function ExcepcionesPanel({
   const [cargando, setCargando] = useState<boolean>(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<boolean>(false);
-  const [confirmandoIdBaja, setConfirmandoIdBaja] = useState<string | null>(null);
-  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
-
-  const [aviso, setAviso] = useState<{ variant: StatusNoticeVariant; message: string } | null>(
+  const [confirmandoIdBaja, setConfirmandoIdBaja] = useState<string | null>(
     null,
   );
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+
+  const [aviso, setAviso] = useState<{
+    variant: StatusNoticeVariant;
+    message: string;
+  } | null>(null);
   const [avisoSeq, setAvisoSeq] = useState<number>(0);
   const [conflictoPendiente, setConflictoPendiente] =
     useState<ConflictoPendienteState | null>(null);
   const [formResetSeq, setFormResetSeq] = useState<number>(0);
 
-  const dispararAviso = useCallback((variant: StatusNoticeVariant, message: string) => {
-    setAviso({ variant, message });
-    setAvisoSeq((s) => s + 1);
-  }, []);
+  const dispararAviso = useCallback(
+    (variant: StatusNoticeVariant, message: string) => {
+      setAviso({ variant, message });
+      setAvisoSeq((s) => s + 1);
+    },
+    [],
+  );
 
   const cargarExcepciones = useCallback(
     async (mostrarPasadas: boolean, signal?: AbortSignal) => {
@@ -188,7 +185,10 @@ export function ExcepcionesPanel({
   if (cargando && !hoyCordoba) {
     return (
       <div className="ui-card p-8 text-center">
-        <p className="text-sm font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+        <p
+          className="text-sm font-medium"
+          style={{ color: 'var(--color-brand-text-muted)' }}
+        >
           Cargando excepciones y cierres de agenda...
         </p>
       </div>
@@ -219,7 +219,9 @@ export function ExcepcionesPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold tracking-tight">
-                Excepciones y cierres de agenda
+                {esModoPeluquero
+                  ? 'Mis excepciones de agenda'
+                  : 'Excepciones y cierres de agenda'}
               </h2>
               <span
                 className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
@@ -228,12 +230,17 @@ export function ExcepcionesPanel({
                   color: 'var(--color-brand-accent-fg)',
                 }}
               >
-                {excepciones.length} {excepciones.length === 1 ? 'vigente' : 'vigentes'}
+                {excepciones.length}{' '}
+                {excepciones.length === 1 ? 'vigente' : 'vigentes'}
               </span>
             </div>
-            <p className="mt-1 text-xs" style={{ color: 'var(--color-brand-text-muted)' }}>
-              Feriados, vacaciones o recortes puntuales en zona horaria de Córdoba (UTC-3). Si
-              existen turnos confirmados en ese rango, el sistema avisará antes de bloquear.
+            <p
+              className="mt-1 text-xs"
+              style={{ color: 'var(--color-brand-text-muted)' }}
+            >
+              {esModoPeluquero
+                ? 'Ausencias, vacaciones o recortes puntuales sobre tu jornada en horario de Córdoba (UTC-3). Los cierres generales del local se muestran a modo informativo.'
+                : 'Feriados, vacaciones o recortes puntuales en zona horaria de Córdoba (UTC-3). Si existen turnos confirmados en ese rango, el sistema avisará antes de bloquear.'}
             </p>
           </div>
         </div>
@@ -251,6 +258,7 @@ export function ExcepcionesPanel({
         key={formResetSeq}
         hoyCordoba={hoyCordoba}
         peluquerosActivos={peluquerosActivos}
+        peluqueroFijoId={peluqueroFijoId}
         enviando={enviando}
         onErrorValidacion={(msg) => dispararAviso('error', msg)}
         onLimpiarAvisos={() => {
@@ -287,95 +295,18 @@ export function ExcepcionesPanel({
           </p>
         ) : (
           <div className="mt-3.5 space-y-2.5">
-            {excepciones.map((item) => {
-              const pidiendoConfirmar = confirmandoIdBaja === item.id;
-              const eliminandoEsta = eliminandoId === item.id;
-              const etiquetaAlcance = item.es_global
-                ? 'Todo el local'
-                : item.peluquero
-                  ? `${item.peluquero.nombre} ${item.peluquero.apellido}`.trim()
-                  : 'Profesional';
-
-              return (
-                <article
-                  key={item.id}
-                  className="flex flex-col gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                  style={{
-                    backgroundColor: 'var(--color-brand-bg)',
-                    borderColor: 'var(--color-brand-border)',
-                  }}
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
-                        style={item.es_global ? BADGE_GLOBAL_STYLE : BADGE_NEUTRO_STYLE}
-                      >
-                        {etiquetaAlcance}
-                      </span>
-
-                      <span className="text-sm font-bold">
-                        {describirRangoFechasAr(item.fecha_inicio, item.fecha_fin)}
-                      </span>
-
-                      <span
-                        className="inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold"
-                        style={
-                          item.es_dia_completo ? BADGE_DIA_COMPLETO_STYLE : BADGE_NEUTRO_STYLE
-                        }
-                      >
-                        {item.es_dia_completo
-                          ? 'Día completo'
-                          : `${item.hora_inicio}–${item.hora_fin}`}
-                      </span>
-                    </div>
-
-                    {item.motivo && (
-                      <p className="text-xs" style={{ color: 'var(--color-brand-text-muted)' }}>
-                        Motivo: {item.motivo}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {pidiendoConfirmar ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={eliminandoEsta}
-                          onClick={() => void handleLevantarExcepcion(item.id)}
-                          className="cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition hover:opacity-90 disabled:opacity-60"
-                          style={{
-                            backgroundColor: 'var(--status-error-bg)',
-                            borderColor: 'var(--status-error-border)',
-                            color: 'var(--status-error-text)',
-                          }}
-                        >
-                          {eliminandoEsta ? 'Levantando...' : 'Confirmar baja'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={eliminandoEsta}
-                          onClick={() => setConfirmandoIdBaja(null)}
-                          className="ui-btn-secondary px-2.5 py-1.5 text-xs"
-                        >
-                          Cancelar
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={eliminandoId !== null}
-                        onClick={() => setConfirmandoIdBaja(item.id)}
-                        className="ui-btn-secondary px-3 py-1.5 text-xs"
-                      >
-                        Levantar
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+            {excepciones.map((item) => (
+              <ExcepcionItemCard
+                key={item.id}
+                item={item}
+                esSoloInformativa={esModoPeluquero && item.es_global}
+                pidiendoConfirmar={confirmandoIdBaja === item.id}
+                eliminandoEsta={eliminandoId === item.id}
+                bloqueoEliminacion={eliminandoId !== null}
+                onPedirConfirmar={setConfirmandoIdBaja}
+                onConfirmarLevantar={(id) => void handleLevantarExcepcion(id)}
+              />
+            ))}
           </div>
         )}
       </section>

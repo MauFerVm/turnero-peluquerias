@@ -56,6 +56,16 @@ function esRutaReservaPublica(pathname: string): boolean {
   return pathname === RUTA_RESERVA_PUBLICA;
 }
 
+function esRutaConocidaSpa(pathname: string): boolean {
+  return (
+    pathname === '/' ||
+    esRutaReservaPublica(pathname) ||
+    esRutaAutogestionTurno(pathname) ||
+    esRutaAccesoOculto(pathname) ||
+    esRutaPanelInterno(pathname)
+  );
+}
+
 export function App() {
   const pathname = usePathname();
   const [negocio, setNegocio] = useState<NegocioPublicoItem | null>(null);
@@ -127,6 +137,10 @@ export function App() {
   useEffect(() => {
     if (pathname === '/panel/mi-agenda') {
       navigate('/panel/agenda', { replace: true });
+      return;
+    }
+    if (!esRutaConocidaSpa(pathname)) {
+      navigate('/', { replace: true });
     }
   }, [pathname]);
 

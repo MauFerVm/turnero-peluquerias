@@ -286,10 +286,12 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
             <AgendaSection usuarioActual={usuarioPerfil} />
           ) : seccionActual.id === 'estadisticas' ? (
             <EstadisticasSection usuarioActual={usuarioPerfil} />
-          ) : seccionActual.id === 'horarios' ? (
-            <HorariosSection />
-          ) : seccionActual.id === 'excepciones' ? (
-            <ExcepcionesPanel />
+          ) : seccionActual.id === 'horarios' ||
+            seccionActual.id === 'mis-horarios' ? (
+            <HorariosSection usuarioActual={usuarioPerfil} />
+          ) : seccionActual.id === 'excepciones' ||
+            seccionActual.id === 'mis-excepciones' ? (
+            <ExcepcionesPanel usuarioActual={usuarioPerfil} />
           ) : seccionActual.id === 'servicios' ? (
             <ServiciosSection />
           ) : seccionActual.id === 'equipo' ? (
@@ -299,38 +301,8 @@ export function PanelLayout({ usuario, onLogout }: PanelLayoutProps) {
             />
           ) : seccionActual.id === 'galeria' ? (
             <GaleriaSection />
-          ) : seccionActual.id === 'negocio' ? (
-            <DatosNegocioSection />
           ) : (
-            <section
-              className="rounded-2xl border p-6 shadow-sm"
-              style={{
-                backgroundColor: 'var(--color-brand-surface)',
-                borderColor: 'var(--color-brand-border)',
-              }}
-            >
-              <span
-                className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
-                style={{
-                  backgroundColor: 'var(--color-brand-accent)',
-                  color: 'var(--color-brand-accent-fg)',
-                }}
-              >
-                {seccionActual.stepHint}
-              </span>
-              <h2 className="mt-3 text-base font-semibold">
-                Sección lista para conectar
-              </h2>
-              <p
-                className="mt-1 text-sm"
-                style={{ color: 'var(--color-brand-text-muted)' }}
-              >
-                El cascarón protegido y los permisos de navegación para{' '}
-                <strong>{seccionActual.label}</strong> están activos. La
-                funcionalidad específica se habilitará en su paso
-                correspondiente del plan.
-              </p>
-            </section>
+            <DatosNegocioSection />
           )}
         </div>
       </main>

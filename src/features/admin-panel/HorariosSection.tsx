@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import type { UsuarioAutenticadoPublico } from '../../../shared/schemas/auth';
 import {
   DIAS_SEMANA_ORDEN_UI,
   type DiaSemana,
@@ -14,7 +15,28 @@ import { HorariosPeluqueroPanel } from './horarios/HorariosPeluqueroPanel';
 import { HorariosTabs, PESTANA_LOCAL, type PestanaHorarios } from './horarios/HorariosTabs';
 import { useHorariosDraft } from './horarios/useHorariosDraft';
 
-export function HorariosSection() {
+export interface HorariosSectionProps {
+  usuarioActual?: UsuarioAutenticadoPublico;
+}
+
+export function HorariosSection({ usuarioActual }: HorariosSectionProps = {}) {
+  if (usuarioActual?.rol === 'peluquero') {
+    return (
+      <HorariosPeluqueroPanel
+        peluquero={{
+          id: usuarioActual.id,
+          nombre: usuarioActual.nombre,
+          apellido: usuarioActual.apellido,
+        }}
+        modoPersonalPeluquero
+      />
+    );
+  }
+
+  return <HorariosAdminSection />;
+}
+
+function HorariosAdminSection() {
   const [datosServidor, setDatosServidor] = useState<HorariosNegocioAdminData | null>(null);
   const [pestana, setPestana] = useState<PestanaHorarios>(PESTANA_LOCAL);
   const [cargando, setCargando] = useState(true);

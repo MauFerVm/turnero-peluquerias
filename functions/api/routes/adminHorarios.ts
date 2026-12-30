@@ -1,17 +1,19 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { guardarHorariosSemanaSchema } from '../../../shared/schemas/horarios';
+import { guardarHorariosPeluqueroSchema } from '../../../shared/schemas/horariosPeluquero';
+import { rbacGuard } from '../middlewares/rbacGuard';
+import {
+  guardarHorariosPeluqueroAdmin,
+  HorarioFueraDelLocalError,
+  HorarioPermisoDenegadoError,
+  obtenerHorariosPeluqueroAdmin,
+  PeluqueroNoEncontradoError,
+} from '../services/horariosPeluqueroService';
 import {
   guardarHorariosNegocioAdmin,
   obtenerHorariosNegocioAdmin,
 } from '../services/horariosService';
-import {
-  guardarHorariosPeluqueroAdmin,
-  HorarioFueraDelLocalError,
-  obtenerHorariosPeluqueroAdmin,
-  PeluqueroNoEncontradoError,
-} from '../services/horariosPeluqueroService';
-import { guardarHorariosPeluqueroSchema } from '../../../shared/schemas/horariosPeluquero';
-import { guardarHorariosSemanaSchema } from '../../../shared/schemas/horarios';
 import type { ApiEnv } from '../types';
 
 export const adminHorariosRoutes = new Hono<ApiEnv>();
@@ -29,9 +31,12 @@ adminHorariosRoutes.get('/negocio', async (c) => {
   }
 
   try {
-    const data = await obtenerHorariosNegocioAdmin(c.env, auth.negocioId);
+    const data = await obtenerHorariosNegocioAdmin(c.env, auth);
     return c.json({ ok: true, horarios: data }, 200);
   } catch (err) {
+    if (err instanceof HorarioPermisoDenegadoError) {
+      return c.json({ ok: false, error: err.message }, 403);
+    }
     const message =
       err instanceof Error
         ? err.message
@@ -40,7 +45,7 @@ adminHorariosRoutes.get('/negocio', async (c) => {
   }
 });
 
-adminHorariosRoutes.put('/negocio', async (c) => {
+adminHorariosRoutes.put('/negocio', rbacGuard('admin'), async (c) => {
   const auth = c.get('auth');
   if (!auth) {
     return c.json({ ok: false, error: 'No autenticado.' }, 401);
@@ -64,13 +69,12 @@ adminHorariosRoutes.put('/negocio', async (c) => {
   }
 
   try {
-    const data = await guardarHorariosNegocioAdmin(
-      c.env,
-      auth.negocioId,
-      parsed.data,
-    );
+    const data = await guardarHorariosNegocioAdmin(c.env, auth, parsed.data);
     return c.json({ ok: true, horarios: data }, 200);
   } catch (err) {
+    if (err instanceof HorarioPermisoDenegadoError) {
+      return c.json({ ok: false, error: err.message }, 403);
+    }
     const message =
       err instanceof Error
         ? err.message
@@ -90,7 +94,11 @@ adminHorariosRoutes.get('/peluqueros/:peluqueroId', async (c) => {
   });
   if (!paramParsed.success) {
     return c.json(
-      { ok: false, error: paramParsed.error.issues[0]?.message ?? 'Identificador inválido.' },
+      {
+        ok: false,
+        error:
+          paramParsed.error.issues[0]?.message ?? 'Identificador inválido.',
+      },
       400,
     );
   }
@@ -98,11 +106,14 @@ adminHorariosRoutes.get('/peluqueros/:peluqueroId', async (c) => {
   try {
     const data = await obtenerHorariosPeluqueroAdmin(
       c.env,
-      auth.negocioId,
+      auth,
       paramParsed.data.peluqueroId,
     );
     return c.json({ ok: true, horarios: data }, 200);
   } catch (err) {
+    if (err instanceof HorarioPermisoDenegadoError) {
+      return c.json({ ok: false, error: err.message }, 403);
+    }
     if (err instanceof PeluqueroNoEncontradoError) {
       return c.json({ ok: false, error: err.message }, 404);
     }
@@ -125,7 +136,11 @@ adminHorariosRoutes.put('/peluqueros/:peluqueroId', async (c) => {
   });
   if (!paramParsed.success) {
     return c.json(
-      { ok: false, error: paramParsed.error.issues[0]?.message ?? 'Identificador inválido.' },
+      {
+        ok: false,
+        error:
+          paramParsed.error.issues[0]?.message ?? 'Identificador inválido.',
+      },
       400,
     );
   }
@@ -150,12 +165,15 @@ adminHorariosRoutes.put('/peluqueros/:peluqueroId', async (c) => {
   try {
     const data = await guardarHorariosPeluqueroAdmin(
       c.env,
-      auth.negocioId,
+      auth,
       paramParsed.data.peluqueroId,
       parsed.data,
     );
     return c.json({ ok: true, horarios: data }, 200);
   } catch (err) {
+    if (err instanceof HorarioPermisoDenegadoError) {
+      return c.json({ ok: false, error: err.message }, 403);
+    }
     if (err instanceof PeluqueroNoEncontradoError) {
       return c.json({ ok: false, error: err.message }, 404);
     }

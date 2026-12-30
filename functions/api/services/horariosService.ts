@@ -7,16 +7,63 @@ import {
   reemplazarHorariosNegocioYSincronizar,
 } from '../repositories/horariosRepository';
 import { listarPeluquerosActivosResumenPorNegocio } from '../repositories/usuariosRepository';
-import type { EnvBindings } from '../types';
-import { aplicarRecorteEnCascada } from './horariosPeluqueroService';
+import type { AuthContext, EnvBindings } from '../types';
+import {
+  aplicarRecorteEnCascada,
+  HorarioPermisoDenegadoError,
+} from './horariosPeluqueroService';
 
+export interface HorariosNegocioServiceDeps {
+  listarHorariosNegocioActivos: typeof listarHorariosNegocioActivos;
+  listarPeluquerosActivosResumenPorNegocio: typeof listarPeluquerosActivosResumenPorNegocio;
+  reemplazarHorariosNegocioYSincronizar: typeof reemplazarHorariosNegocioYSincronizar;
+  aplicarRecorteEnCascada: typeof aplicarRecorteEnCascada;
+}
+
+const DEFAULT_DEPS: HorariosNegocioServiceDeps = {
+  listarHorariosNegocioActivos,
+  listarPeluquerosActivosResumenPorNegocio,
+  reemplazarHorariosNegocioYSincronizar,
+  aplicarRecorteEnCascada,
+};
+
+/**
+ * Consulta el horario de apertura del local (`horarios_negocio`).
+ * - `admin`: recibe las franjas y el listado de profesionales activos del local.
+ * - `peluquero`: recibe las franjas en modo referencia de solo lectura sin exponer a otros compañeros.
+ */
 export async function obtenerHorariosNegocioAdmin(
   env: EnvBindings,
-  negocioId: string,
+  auth: AuthContext,
+  depsOverride: Partial<HorariosNegocioServiceDeps> = {},
 ): Promise<HorariosNegocioAdminData> {
+  const deps: HorariosNegocioServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+
+  if (auth.rol !== 'admin') {
+    const franjas = await deps.listarHorariosNegocioActivos(env, auth.negocioId);
+    const propio = auth.esPeluquero
+      ? [
+          {
+            id: auth.usuarioId,
+            nombre: auth.usuario.nombre,
+            apellido: auth.usuario.apellido,
+          },
+        ]
+      : [];
+
+    return {
+      franjas,
+      peluqueros_activos_count: propio.length,
+      es_peluquero_unico: false,
+      peluquero_unico: null,
+      peluqueros_activos: propio,
+      recorte_cascada: null,
+    };
+  }
+
   const [franjas, peluquerosActivos] = await Promise.all([
-    listarHorariosNegocioActivos(env, negocioId),
-    listarPeluquerosActivosResumenPorNegocio(env, negocioId),
+    deps.listarHorariosNegocioActivos(env, auth.negocioId),
+    deps.listarPeluquerosActivosResumenPorNegocio(env, auth.negocioId),
   ]);
 
   const esPeluqueroUnico = peluquerosActivos.length === 1;
@@ -32,35 +79,43 @@ export async function obtenerHorariosNegocioAdmin(
 }
 
 /**
- * Reemplaza el horario semanal del local (`horarios_negocio`).
- * - 1 único profesional activo: sincroniza 1:1 su agenda en `horarios_peluquero` (Paso 4.1).
- * - 2 o más profesionales: aplica el recorte en cascada sobre `horarios_peluquero` (Paso 4.2)
- *   y devuelve el resumen de ajustes. Si ningún horario individual excede al local, no hay cambios.
+ * Reemplaza el horario semanal del local (`horarios_negocio`). Exclusivo de `admin`.
  */
 export async function guardarHorariosNegocioAdmin(
   env: EnvBindings,
-  negocioId: string,
+  auth: AuthContext,
   input: GuardarHorariosSemanaInput,
+  depsOverride: Partial<HorariosNegocioServiceDeps> = {},
 ): Promise<HorariosNegocioAdminData> {
-  const peluquerosActivos = await listarPeluquerosActivosResumenPorNegocio(
+  if (auth.rol !== 'admin') {
+    throw new HorarioPermisoDenegadoError(
+      'Solo el administrador puede modificar el horario general del local.',
+    );
+  }
+
+  const deps: HorariosNegocioServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+  const peluquerosActivos = await deps.listarPeluquerosActivosResumenPorNegocio(
     env,
-    negocioId,
+    auth.negocioId,
   );
   const esPeluqueroUnico = peluquerosActivos.length === 1;
   const peluqueroUnico = esPeluqueroUnico ? peluquerosActivos[0]! : null;
 
-  const franjasActualizadas = await reemplazarHorariosNegocioYSincronizar(env, {
-    negocioId,
-    franjas: input.franjas,
-    sincronizarPeluqueroUnicoId: peluqueroUnico ? peluqueroUnico.id : null,
-  });
+  const franjasActualizadas = await deps.reemplazarHorariosNegocioYSincronizar(
+    env,
+    {
+      negocioId: auth.negocioId,
+      franjas: input.franjas,
+      sincronizarPeluqueroUnicoId: peluqueroUnico ? peluqueroUnico.id : null,
+    },
+  );
 
   let recorteCascada = null;
   if (!esPeluqueroUnico) {
     try {
-      recorteCascada = await aplicarRecorteEnCascada(
+      recorteCascada = await deps.aplicarRecorteEnCascada(
         env,
-        negocioId,
+        auth.negocioId,
         franjasActualizadas,
       );
     } catch (err) {

@@ -22,13 +22,18 @@ import { useHorariosDraft } from './useHorariosDraft';
 
 export interface HorariosPeluqueroPanelProps {
   peluquero: PeluqueroActivoResumen;
+  /** Cuando es `true` (vista de rol `peluquero`), muestra textos orientados a la agenda personal. */
+  modoPersonalPeluquero?: boolean;
 }
 
 /**
- * Vista de horarios individuales (`horarios_peluquero`) de un profesional cuando el local
- * tiene 2 o más. Cada día queda acotado al horario del local (contención estricta).
+ * Vista de horarios individuales (`horarios_peluquero`) de un profesional.
+ * Cada día queda acotado al horario del local (contención estricta).
  */
-export function HorariosPeluqueroPanel({ peluquero }: HorariosPeluqueroPanelProps) {
+export function HorariosPeluqueroPanel({
+  peluquero,
+  modoPersonalPeluquero = false,
+}: HorariosPeluqueroPanelProps) {
   const [datos, setDatos] = useState<HorariosPeluqueroAdminData | null>(null);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -151,7 +156,9 @@ export function HorariosPeluqueroPanel({ peluquero }: HorariosPeluqueroPanelProp
     setDatos(resultado.data);
     hidratarDesdeItems(resultado.data.franjas, true);
     setMensajeExito(
-      `Horarios de ${[peluquero.nombre, peluquero.apellido].join(' ').trim()} guardados correctamente.`,
+      modoPersonalPeluquero
+        ? 'Tus horarios de atención se guardaron correctamente.'
+        : `Horarios de ${[peluquero.nombre, peluquero.apellido].join(' ').trim()} guardados correctamente.`,
     );
     setAvisoTriggerSeq((seq) => seq + 1);
   }
@@ -193,7 +200,9 @@ export function HorariosPeluqueroPanel({ peluquero }: HorariosPeluqueroPanelProp
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold tracking-tight">
-                Horarios de {datos.peluquero.nombre} {datos.peluquero.apellido}
+                {modoPersonalPeluquero
+                  ? 'Mis horarios de atención'
+                  : `Horarios de ${datos.peluquero.nombre} ${datos.peluquero.apellido}`}
               </h2>
               <span
                 className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
@@ -235,8 +244,9 @@ export function HorariosPeluqueroPanel({ peluquero }: HorariosPeluqueroPanelProp
 
       {localSinHorarios && (
         <div role="status" className="ui-alert-warning">
-          El local todavía no tiene horarios cargados. Definilos primero en la pestaña
-          «Horario del local» para poder asignar horarios al profesional.
+          {modoPersonalPeluquero
+            ? 'El local todavía no tiene horarios de apertura configurados. Pedile al administrador que defina primero el horario del salón.'
+            : 'El local todavía no tiene horarios cargados. Definilos primero en la pestaña «Horario del local» para poder asignar horarios al profesional.'}
         </div>
       )}
 

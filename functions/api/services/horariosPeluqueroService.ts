@@ -20,7 +20,16 @@ import {
   buscarMiembroEquipoPorId,
   listarMiembrosEquipoPorNegocio,
 } from '../repositories/usuariosRepository';
-import type { EnvBindings } from '../types';
+import type { AuthContext, EnvBindings } from '../types';
+
+export class HorarioPermisoDenegadoError extends Error {
+  constructor(
+    mensaje = 'No tenés permisos suficientes para gestionar estos horarios.',
+  ) {
+    super(mensaje);
+    this.name = 'HorarioPermisoDenegadoError';
+  }
+}
 
 export class PeluqueroNoEncontradoError extends Error {
   constructor() {
@@ -36,13 +45,27 @@ export class HorarioFueraDelLocalError extends Error {
   }
 }
 
-/** Valida pertenencia al negocio (tenant del JWT) y que el usuario atienda turnos. */
+export interface HorariosPeluqueroServiceDeps {
+  buscarMiembroEquipoPorId: typeof buscarMiembroEquipoPorId;
+  listarHorariosNegocioActivos: typeof listarHorariosNegocioActivos;
+  listarHorariosPeluqueroActivos: typeof listarHorariosPeluqueroActivos;
+  aplicarCambiosHorariosPeluquero: typeof aplicarCambiosHorariosPeluquero;
+}
+
+const DEFAULT_DEPS: HorariosPeluqueroServiceDeps = {
+  buscarMiembroEquipoPorId,
+  listarHorariosNegocioActivos,
+  listarHorariosPeluqueroActivos,
+  aplicarCambiosHorariosPeluquero,
+};
+
 async function resolverPeluqueroDelNegocio(
   env: EnvBindings,
   negocioId: string,
   peluqueroId: string,
+  deps: HorariosPeluqueroServiceDeps,
 ): Promise<PeluqueroActivoResumen> {
-  const miembro = await buscarMiembroEquipoPorId(env, negocioId, peluqueroId);
+  const miembro = await deps.buscarMiembroEquipoPorId(env, negocioId, peluqueroId);
   if (!miembro || !miembro.es_peluquero) {
     throw new PeluqueroNoEncontradoError();
   }
@@ -51,32 +74,58 @@ async function resolverPeluqueroDelNegocio(
 
 export async function obtenerHorariosPeluqueroAdmin(
   env: EnvBindings,
-  negocioId: string,
+  auth: AuthContext,
   peluqueroId: string,
+  depsOverride: Partial<HorariosPeluqueroServiceDeps> = {},
 ): Promise<HorariosPeluqueroAdminData> {
-  const peluquero = await resolverPeluqueroDelNegocio(env, negocioId, peluqueroId);
+  if (auth.rol !== 'admin' && peluqueroId !== auth.usuarioId) {
+    throw new HorarioPermisoDenegadoError(
+      'Solo podés consultar tus propios horarios de atención.',
+    );
+  }
+
+  const deps: HorariosPeluqueroServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+  const peluquero = await resolverPeluqueroDelNegocio(
+    env,
+    auth.negocioId,
+    peluqueroId,
+    deps,
+  );
   const [franjas, franjasLocal] = await Promise.all([
-    listarHorariosPeluqueroActivos(env, negocioId, peluquero.id),
-    listarHorariosNegocioActivos(env, negocioId),
+    deps.listarHorariosPeluqueroActivos(env, auth.negocioId, peluquero.id),
+    deps.listarHorariosNegocioActivos(env, auth.negocioId),
   ]);
 
   return { peluquero, franjas, franjas_local: franjasLocal };
 }
 
 /**
- * Reemplaza el esquema semanal de UN profesional (`horarios_peluquero`) exigiendo que cada
- * franja quede estrictamente contenida dentro del horario vigente del local (`horarios_negocio`).
+ * Reemplaza el esquema semanal de UN profesional (`horarios_peluquero`) exigiendo RBAC
+ * (`peluquero` solo a sí mismo) y contención estricta dentro de `horarios_negocio`.
  */
 export async function guardarHorariosPeluqueroAdmin(
   env: EnvBindings,
-  negocioId: string,
+  auth: AuthContext,
   peluqueroId: string,
   input: GuardarHorariosSemanaInput,
+  depsOverride: Partial<HorariosPeluqueroServiceDeps> = {},
 ): Promise<HorariosPeluqueroAdminData> {
-  const peluquero = await resolverPeluqueroDelNegocio(env, negocioId, peluqueroId);
+  if (auth.rol !== 'admin' && peluqueroId !== auth.usuarioId) {
+    throw new HorarioPermisoDenegadoError(
+      'Solo podés editar tus propios horarios de atención.',
+    );
+  }
+
+  const deps: HorariosPeluqueroServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+  const peluquero = await resolverPeluqueroDelNegocio(
+    env,
+    auth.negocioId,
+    peluqueroId,
+    deps,
+  );
   const [franjasLocal, previas] = await Promise.all([
-    listarHorariosNegocioActivos(env, negocioId),
-    listarHorariosPeluqueroActivos(env, negocioId, peluquero.id),
+    deps.listarHorariosNegocioActivos(env, auth.negocioId),
+    deps.listarHorariosPeluqueroActivos(env, auth.negocioId, peluquero.id),
   ]);
 
   const errorContencion = validarContencionEnHorarioLocal(input.franjas, franjasLocal);
@@ -84,8 +133,8 @@ export async function guardarHorariosPeluqueroAdmin(
     throw new HorarioFueraDelLocalError(errorContencion);
   }
 
-  const franjas = await aplicarCambiosHorariosPeluquero(env, {
-    negocioId,
+  const franjas = await deps.aplicarCambiosHorariosPeluquero(env, {
+    negocioId: auth.negocioId,
     peluqueroId: peluquero.id,
     insertar: input.franjas,
     archivarIds: previas.map((f) => f.id),
@@ -96,8 +145,7 @@ export async function guardarHorariosPeluqueroAdmin(
 
 /**
  * Recorte en cascada: tras guardar el nuevo horario del local, ajusta `horarios_peluquero`
- * de todo el equipo a la intersección con `horarios_negocio` (por día). Las franjas que
- * quedan vacías o cuyo día el local ya no abre se archivan con soft delete.
+ * de todo el equipo a la intersección con `horarios_negocio` (por día).
  */
 export async function aplicarRecorteEnCascada(
   env: EnvBindings,

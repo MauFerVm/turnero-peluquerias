@@ -67,7 +67,17 @@ adminExcepcionesRoutes.post('/', async (c) => {
     );
   }
 
-  const bodyParsed = crearExcepcionAgendaSchema.safeParse(rawBody);
+  // Si un peluquero omite el campo `peluquero_id` en el JSON, se aplica por defecto su propia sesión;
+  // si envía explícitamente `null`, `""` (cierre global) u otro UUID ajeno, el servicio rechazará con 403.
+  const bodyNormalizado =
+    auth.rol !== 'admin' &&
+    typeof rawBody === 'object' &&
+    rawBody !== null &&
+    !('peluquero_id' in rawBody)
+      ? { ...rawBody, peluquero_id: auth.usuarioId }
+      : rawBody;
+
+  const bodyParsed = crearExcepcionAgendaSchema.safeParse(bodyNormalizado);
   if (!bodyParsed.success) {
     const firstIssue =
       bodyParsed.error.issues[0]?.message ?? 'Datos de la excepción inválidos.';
