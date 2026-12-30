@@ -6,6 +6,7 @@ import { tenantResolver } from './middlewares/tenantResolver';
 import { tenantStatusGuard } from './middlewares/tenantStatusGuard';
 import { adminAgendaRoutes } from './routes/adminAgenda';
 import { adminEquipoRoutes } from './routes/adminEquipo';
+import { adminEstadisticasRoutes } from './routes/adminEstadisticas';
 import { adminExcepcionesRoutes } from './routes/adminExcepciones';
 import { adminHorariosRoutes } from './routes/adminHorarios';
 import { adminNegocioRoutes } from './routes/adminNegocio';
@@ -49,10 +50,12 @@ app.use('/admin/negocio/*', rbacGuard('admin'));
 app.use('/admin/horarios', rbacGuard('admin'));
 app.use('/admin/horarios/*', rbacGuard('admin'));
 
-// Agenda operativa: accesible para `admin` y `peluquero` (el servicio fuerza
-// `peluquero_id = auth.usuarioId` cuando `auth.rol !== 'admin'`).
+// Agenda operativa y Estadísticas/Caja: accesibles para `admin` y `peluquero`
+// (los servicios fuerzan `peluquero_id = auth.usuarioId` cuando `auth.rol !== 'admin'`).
 app.use('/admin/agenda', rbacGuard('admin', 'peluquero'));
 app.use('/admin/agenda/*', rbacGuard('admin', 'peluquero'));
+app.use('/admin/estadisticas', rbacGuard('admin', 'peluquero'));
+app.use('/admin/estadisticas/*', rbacGuard('admin', 'peluquero'));
 
 app.use(
   '/panel',
@@ -74,6 +77,7 @@ app.route('/public/turnos', publicTurnosRoutes);
 app.route('/public/turnos', publicTurnosAutogestionRoutes);
 app.route('/auth', authRoutes);
 app.route('/admin/agenda', adminAgendaRoutes);
+app.route('/admin/estadisticas', adminEstadisticasRoutes);
 app.route('/admin/servicios', adminServiciosRoutes);
 app.route('/admin/equipo', adminEquipoRoutes);
 app.route('/admin/negocio', adminNegocioRoutes);
