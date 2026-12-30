@@ -54,6 +54,8 @@ export interface TurnoOcupadoDisponibilidad {
   fecha_hora_inicio: string;
   fecha_hora_fin: string;
   estado?: EstadoTurnoDisponibilidad;
+  /** `true` para clientes de pasada: bloquean disponibilidad mientras `estado === 'completado'` y `fecha_hora_fin > ahora`. */
+  es_sin_reserva?: boolean;
   eliminado_el?: string | null;
 }
 
@@ -259,13 +261,18 @@ export function calcularDisponibilidad(
     (e) => e.eliminado_el == null && e.fecha_inicio <= fecha && e.fecha_fin >= fecha,
   );
 
-  const turnosConfirmadosDelDia = turnos.filter((t) => {
-    if (t.eliminado_el != null || (t.estado !== undefined && t.estado !== 'confirmado')) {
-      return false;
-    }
+  const ahoraMs = ahoraDate.getTime();
+  const turnosOcupadosDelDia = turnos.filter((t) => {
+    if (t.eliminado_el != null) return false;
     const inicioMs = Date.parse(t.fecha_hora_inicio);
     const finMs = Date.parse(t.fecha_hora_fin);
-    return finMs > inicioMs && inicioMs < diaFinUtcMs && finMs > diaInicioUtcMs;
+    if (finMs <= inicioMs || inicioMs >= diaFinUtcMs || finMs <= diaInicioUtcMs) {
+      return false;
+    }
+    const esReservaConfirmada = t.estado === undefined || t.estado === 'confirmado';
+    const esPasadaEnCurso =
+      t.es_sin_reserva === true && t.estado === 'completado' && finMs > ahoraMs;
+    return esReservaConfirmada || esPasadaEnCurso;
   });
 
   const porPeluquero: DisponibilidadPorPeluquero[] = [];
@@ -286,32 +293,41 @@ export function calcularDisponibilidad(
       continue;
     }
 
+    const franjasFusionadas = fusionarIntervalosDia(franjasDia);
     const bloqueosAgenda: IntervaloMinutosDia[] = [];
+    const bordesFinAlineados = new Set<number>();
 
     for (const exc of excepcionesDelDia) {
       if (exc.peluquero_id !== null && exc.peluquero_id !== idProfesional) continue;
-      bloqueosAgenda.push(
-        exc.hora_inicio === null || exc.hora_fin === null
-          ? { inicio: 0, fin: MINUTOS_POR_DIA }
-          : { inicio: horaAMinutos(exc.hora_inicio), fin: horaAMinutos(exc.hora_fin) },
-      );
+      if (exc.hora_inicio === null || exc.hora_fin === null) {
+        bloqueosAgenda.push({ inicio: 0, fin: MINUTOS_POR_DIA });
+      } else {
+        const finExc = horaAMinutos(exc.hora_fin);
+        bloqueosAgenda.push({ inicio: horaAMinutos(exc.hora_inicio), fin: finExc });
+        if (finExc % PASO_SLOT_MINUTOS === 0) bordesFinAlineados.add(finExc);
+      }
     }
 
-    const turnosPeluquero: IntervaloMinutosDia[] = [];
-    for (const turno of turnosConfirmadosDelDia) {
+    const turnosConfirmadosPeluquero: IntervaloMinutosDia[] = [];
+    for (const turno of turnosOcupadosDelDia) {
       if (turno.peluquero_id !== idProfesional) continue;
       const intervaloTurno = {
         inicio: Math.max(0, Math.floor((Date.parse(turno.fecha_hora_inicio) - diaInicioUtcMs) / 60_000)),
         fin: Math.min(MINUTOS_POR_DIA, Math.ceil((Date.parse(turno.fecha_hora_fin) - diaInicioUtcMs) / 60_000)),
       };
-      turnosPeluquero.push(intervaloTurno);
       bloqueosAgenda.push(intervaloTurno);
+      if (!turno.es_sin_reserva) {
+        turnosConfirmadosPeluquero.push(intervaloTurno);
+        if (intervaloTurno.fin % PASO_SLOT_MINUTOS === 0) {
+          bordesFinAlineados.add(intervaloTurno.fin);
+        }
+      }
     }
 
     const pasoPeluquero = calcularPasoMcdMinutos(
       duracionesServiciosPorPeluquero?.[idProfesional],
     );
-    const intervalosAgenda = restarBloqueosDeIntervalos(franjasDia, bloqueosAgenda);
+    const intervalosAgenda = restarBloqueosDeIntervalos(franjasFusionadas, bloqueosAgenda);
     const intervalosLibres =
       minutoCorteHoy > 0
         ? restarBloqueosDeIntervalos(intervalosAgenda, [{ inicio: 0, fin: minutoCorteHoy }])
@@ -319,6 +335,8 @@ export function calcularDisponibilidad(
 
     const slotsBase = generarCandidatosConPaso({
       fechaIso: fecha,
+      franjasBase: franjasFusionadas,
+      bordesFinAlineados,
       intervalosAgenda,
       duracionMinutos,
       pasoMinutos: pasoPeluquero,
@@ -327,7 +345,7 @@ export function calcularDisponibilidad(
     const slotsPeluquero = filtrarSlotsPeluqueroSinHuecosMuertos({
       intervalosLibres,
       slotsBase,
-      bordesTurnos: construirSetBordesTurnos(turnosPeluquero),
+      bordesTurnos: construirSetBordesTurnos(turnosConfirmadosPeluquero),
       duracionMinimaServicioMinutos,
       pasoMinutos: pasoPeluquero,
     });
@@ -368,7 +386,7 @@ export function calcularDisponibilidad(
         horaInicio: slotPublico.hora_inicio,
         horaFin: slotPublico.hora_fin,
         peluquerosDisponiblesIds: slotPublico.peluqueros_disponibles_ids,
-        turnos: turnosConfirmadosDelDia,
+        turnos: turnosOcupadosDelDia,
       }),
     }));
 

@@ -22,6 +22,9 @@ export interface AgendaToolbarProps {
   onIrAHoy: () => void;
   onCambiarPeluquero: (peluqueroId: string | null) => void;
   onRefrescar: () => void;
+  onAbrirModalPasada: () => void;
+  onIrAHoyVistaDia: () => void;
+  deshabilitarPasada?: boolean;
 }
 
 export function AgendaToolbar({
@@ -41,6 +44,9 @@ export function AgendaToolbar({
   onIrAHoy,
   onCambiarPeluquero,
   onRefrescar,
+  onAbrirModalPasada,
+  onIrAHoyVistaDia,
+  deshabilitarPasada = false,
 }: AgendaToolbarProps) {
   const esHoy =
     vista === 'dia'
@@ -54,6 +60,41 @@ export function AgendaToolbar({
 
   return (
     <section className="ui-card space-y-4 p-4 shadow-sm sm:p-5">
+      {/* Cabecera de acción rápida: alta en 2 clics de cliente de pasada */}
+      <div
+        className="flex flex-col gap-2.5 border-b pb-3.5 sm:flex-row sm:items-center sm:justify-between"
+        style={{ borderColor: 'var(--color-brand-border)' }}
+      >
+        <div>
+          <h2 className="text-sm font-bold sm:text-base">Agenda operativa</h2>
+          <p
+            className="text-xs"
+            style={{ color: 'var(--color-brand-text-muted)' }}
+          >
+            Gestioná asistencia, cancelaciones y clientes sin reserva previa.
+          </p>
+        </div>
+
+        {esHoy ? (
+          <button
+            type="button"
+            onClick={onAbrirModalPasada}
+            disabled={deshabilitarPasada}
+            className="ui-btn-primary w-full py-2 text-xs sm:w-auto sm:text-sm"
+          >
+            + Cliente de pasada
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onIrAHoyVistaDia}
+            className="ui-btn-primary w-full py-2 text-xs sm:w-auto sm:text-sm"
+          >
+            Ir a hoy
+          </button>
+        )}
+      </div>
+
       {/* Fila superior: selector Día/Semana + navegación Anterior / Hoy / Siguiente */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div

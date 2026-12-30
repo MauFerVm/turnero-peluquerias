@@ -16,7 +16,7 @@ import {
   RUTA_RESERVA_PUBLICA,
 } from './features/public-booking/PublicLandingPage';
 import { TurnoAutogestionPage } from './features/self-service/TurnoAutogestionPage';
-import { usePathname } from './lib/router';
+import { navigate, usePathname } from './lib/router';
 
 interface NegocioApiResponse {
   ok: boolean;
@@ -122,6 +122,12 @@ export function App() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (pathname === '/panel/mi-agenda') {
+      navigate('/panel/agenda', { replace: true });
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const controller = new AbortController();

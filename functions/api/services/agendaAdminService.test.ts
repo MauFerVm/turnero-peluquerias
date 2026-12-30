@@ -170,6 +170,7 @@ describe('obtenerAgendaAdmin — Permisos RBAC, clientes de pasada y ausencias b
         listarMiembrosEquipoPorNegocio: listarEquipoSpy,
         listarTurnosAgendaNegocioEnRangoUtc: listarTurnosSpy,
         listarTurnosAusentesPorContactosNegocio: vi.fn(async () => []),
+        listarServiciosPasadaPorNegocio: vi.fn(async () => []),
       },
     );
 
@@ -191,9 +192,14 @@ describe('obtenerAgendaAdmin — Permisos RBAC, clientes de pasada y ausencias b
 
     const deps: Partial<ObtenerAgendaAdminDeps> = {
       ahora: new Date(cordobaLocalAIsoUtc('2026-12-29', '08:00')),
-      listarMiembrosEquipoPorNegocio: vi.fn(async () => miembrosMock),
+      // Devolvemos primero a Bruno para verificar que el servicio ubica primero a Ana (admin logueada)
+      listarMiembrosEquipoPorNegocio: vi.fn(async () => [
+        miembrosMock[1]!,
+        miembrosMock[0]!,
+      ]),
       listarTurnosAgendaNegocioEnRangoUtc: listarTurnosSpy,
       listarTurnosAusentesPorContactosNegocio: vi.fn(async () => []),
+      listarServiciosPasadaPorNegocio: vi.fn(async () => []),
     };
 
     const resTodos = await obtenerAgendaAdmin(
@@ -206,6 +212,8 @@ describe('obtenerAgendaAdmin — Permisos RBAC, clientes de pasada y ausencias b
 
     expect(resTodos.peluquero_filtro_id).toBeNull();
     expect(resTodos.peluqueros).toHaveLength(2);
+    expect(resTodos.peluqueros[0]?.id).toBe(PELUQUERO_ANA_ID);
+    expect(resTodos.peluqueros_activos[0]?.id).toBe(PELUQUERO_ANA_ID);
 
     await expect(
       obtenerAgendaAdmin(
@@ -326,6 +334,7 @@ describe('obtenerAgendaAdmin — Permisos RBAC, clientes de pasada y ausencias b
         listarMiembrosEquipoPorNegocio: vi.fn(async () => miembrosMock),
         listarTurnosAgendaNegocioEnRangoUtc: vi.fn(async () => turnosRango),
         listarTurnosAusentesPorContactosNegocio: listarAusentesSpy,
+        listarServiciosPasadaPorNegocio: vi.fn(async () => []),
       },
     );
 

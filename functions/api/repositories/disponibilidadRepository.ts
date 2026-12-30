@@ -60,6 +60,8 @@ interface TurnoRaw {
   peluquero_id: string;
   fecha_hora_inicio: string;
   fecha_hora_fin: string;
+  estado: 'confirmado' | 'completado';
+  es_sin_reserva: boolean;
 }
 
 /**
@@ -137,9 +139,11 @@ export async function obtenerInsumosDisponibilidadNegocio(
       .gte('fecha_fin', fecha),
     supabase
       .from('turnos')
-      .select('id, peluquero_id, fecha_hora_inicio, fecha_hora_fin')
+      .select(
+        'id, peluquero_id, fecha_hora_inicio, fecha_hora_fin, estado, es_sin_reserva',
+      )
       .eq('negocio_id', negocioId)
-      .eq('estado', 'confirmado')
+      .in('estado', ['confirmado', 'completado'])
       .is('eliminado_el', null)
       .lt('fecha_hora_inicio', rangoDiaFinUtcIso)
       .gt('fecha_hora_fin', rangoDiaInicioUtcIso),
@@ -228,15 +232,24 @@ export async function obtenerInsumosDisponibilidadNegocio(
     hora_fin: e.hora_fin ? normalizarHoraMinuto(e.hora_fin) : null,
   }));
 
+  // Incluye turnos web `confirmado` y clientes de pasada (`es_sin_reserva = true`, `estado = 'completado'`),
+  // cuyo filtrado respecto a `ahora` (`fecha_hora_fin > ahora`) se evalúa en `calcularDisponibilidad`.
   const turnosConfirmadosRango = (
     (turnosRes.data ?? []) as unknown as TurnoRaw[]
-  ).map((t) => ({
-    id: t.id,
-    peluquero_id: t.peluquero_id,
-    fecha_hora_inicio: t.fecha_hora_inicio,
-    fecha_hora_fin: t.fecha_hora_fin,
-    estado: 'confirmado' as const,
-  }));
+  )
+    .filter(
+      (t) =>
+        t.estado === 'confirmado' ||
+        (t.es_sin_reserva === true && t.estado === 'completado'),
+    )
+    .map((t) => ({
+      id: t.id,
+      peluquero_id: t.peluquero_id,
+      fecha_hora_inicio: t.fecha_hora_inicio,
+      fecha_hora_fin: t.fecha_hora_fin,
+      estado: t.estado,
+      es_sin_reserva: Boolean(t.es_sin_reserva),
+    }));
 
   return {
     serviciosActivos,

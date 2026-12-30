@@ -172,6 +172,15 @@ export function AgendaTurnoCard({
               </strong>
             </p>
           )}
+
+          {esCancelado && turno.motivo_cancelacion && (
+            <p
+              className="text-xs italic"
+              style={{ color: 'var(--color-brand-text-muted)' }}
+            >
+              Nota interna: {turno.motivo_cancelacion}
+            </p>
+          )}
         </div>
 
         <div className="space-y-0.5 sm:text-right">
@@ -229,7 +238,7 @@ export function AgendaTurnoCard({
           </div>
 
           {accionesSlot && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {accionesSlot}
             </div>
           )}

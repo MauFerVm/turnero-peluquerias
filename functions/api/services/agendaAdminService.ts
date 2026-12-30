@@ -7,6 +7,9 @@ import type {
 } from '../../../shared/schemas/agenda';
 import type { PeluqueroActivoResumen } from '../../../shared/schemas/horarios';
 import {
+  listarServiciosPasadaPorNegocio,
+} from '../repositories/agendaAccionesRepository';
+import {
   listarTurnosAgendaNegocioEnRangoUtc,
   listarTurnosAusentesPorContactosNegocio,
   type TurnoAgendaRow,
@@ -132,12 +135,14 @@ export interface ObtenerAgendaAdminDeps {
   listarMiembrosEquipoPorNegocio: typeof listarMiembrosEquipoPorNegocio;
   listarTurnosAgendaNegocioEnRangoUtc: typeof listarTurnosAgendaNegocioEnRangoUtc;
   listarTurnosAusentesPorContactosNegocio: typeof listarTurnosAusentesPorContactosNegocio;
+  listarServiciosPasadaPorNegocio?: typeof listarServiciosPasadaPorNegocio;
 }
 
 const DEFAULT_DEPS: ObtenerAgendaAdminDeps = {
   listarMiembrosEquipoPorNegocio,
   listarTurnosAgendaNegocioEnRangoUtc,
   listarTurnosAusentesPorContactosNegocio,
+  listarServiciosPasadaPorNegocio,
 };
 
 export async function obtenerAgendaAdmin(
@@ -156,23 +161,36 @@ export async function obtenerAgendaAdmin(
   // ignorando cualquier `peluquero_id` recibido en la query string.
   let peluqueroFiltroId: string | null;
   let peluquerosSelector: PeluqueroActivoResumen[];
+  let peluquerosActivos: PeluqueroActivoResumen[];
 
   if (auth.rol !== 'admin') {
     peluqueroFiltroId = auth.usuarioId;
-    peluquerosSelector = [
-      {
-        id: auth.usuarioId,
-        nombre: auth.usuario.nombre,
-        apellido: auth.usuario.apellido,
-      },
-    ];
+    const propio: PeluqueroActivoResumen = {
+      id: auth.usuarioId,
+      nombre: auth.usuario.nombre,
+      apellido: auth.usuario.apellido,
+    };
+    peluquerosSelector = [propio];
+    peluquerosActivos = auth.esPeluquero ? [propio] : [];
   } else {
     const miembros = await deps.listarMiembrosEquipoPorNegocio(
       env,
       auth.negocioId,
     );
-    peluquerosSelector = miembros
+    const soloPeluqueros = miembros
       .filter((m) => m.es_peluquero)
+      .sort((a, b) => {
+        if (a.id === auth.usuarioId) return -1;
+        if (b.id === auth.usuarioId) return 1;
+        return 0;
+      });
+    peluquerosSelector = soloPeluqueros.map((m) => ({
+      id: m.id,
+      nombre: m.nombre,
+      apellido: m.apellido,
+    }));
+    peluquerosActivos = soloPeluqueros
+      .filter((m) => m.activo)
       .map((m) => ({
         id: m.id,
         nombre: m.nombre,
@@ -193,13 +211,23 @@ export async function obtenerAgendaAdmin(
   }
 
   const rango = calcularRangoFechasAgendaCordoba(query.vista, fechaPivote);
+  const peluquerosActivosSet = new Set(peluquerosActivos.map((p) => p.id));
 
-  const filasTurnos = await deps.listarTurnosAgendaNegocioEnRangoUtc(env, {
-    negocioId: auth.negocioId,
-    peluqueroId: peluqueroFiltroId,
-    rangoInicioUtcIso: rango.rangoInicioUtcIso,
-    rangoFinExclusivoUtcIso: rango.rangoFinExclusivoUtcIso,
-  });
+  const [filasTurnos, serviciosPasada] = await Promise.all([
+    deps.listarTurnosAgendaNegocioEnRangoUtc(env, {
+      negocioId: auth.negocioId,
+      peluqueroId: peluqueroFiltroId,
+      rangoInicioUtcIso: rango.rangoInicioUtcIso,
+      rangoFinExclusivoUtcIso: rango.rangoFinExclusivoUtcIso,
+    }),
+    deps.listarServiciosPasadaPorNegocio
+      ? deps.listarServiciosPasadaPorNegocio(env, {
+          negocioId: auth.negocioId,
+          peluquerosActivosIds: peluquerosActivosSet,
+          filtrarPeluqueroId: auth.rol !== 'admin' ? auth.usuarioId : null,
+        })
+      : Promise.resolve([]),
+  ]);
 
   const clientesEnRango = filasTurnos
     .map((t) => t.cliente)
@@ -281,8 +309,11 @@ export async function obtenerAgendaAdmin(
     fecha_desde: rango.fechaDesde,
     fecha_hasta: rango.fechaHasta,
     hoy_cordoba: hoyCordoba,
+    ahora_iso: ahora.toISOString(),
     peluquero_filtro_id: peluqueroFiltroId,
     peluqueros: peluquerosSelector,
+    peluqueros_activos: peluquerosActivos,
+    servicios_pasada: serviciosPasada,
     turnos,
   };
 }

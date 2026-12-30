@@ -12,18 +12,28 @@ import {
   sumarDiasIso,
 } from '../../lib/fechasCordoba';
 import { AgendaToolbar } from './agenda/AgendaToolbar';
+import { AgendaTurnoAcciones } from './agenda/AgendaTurnoAcciones';
 import { AgendaTurnoCard } from './agenda/AgendaTurnoCard';
-import { fetchAgendaAdmin } from './agenda/agendaApi';
+import {
+  cambiarAusenciaTurnoApi,
+  cancelarTurnoAgendaApi,
+  fetchAgendaAdmin,
+} from './agenda/agendaApi';
+import { ClientePasadaModal } from './agenda/ClientePasadaModal';
 
 export interface AgendaSectionProps {
   usuarioActual: UsuarioAutenticadoPublico;
-  /** Cuando es `true` (ej. `/panel/mi-agenda` para admin mixto), fija la consulta al propio usuario. */
-  soloAgendaPropia?: boolean;
 }
 
 interface GrupoDiaAgenda {
   fechaIso: string;
   turnos: TurnoAgendaAdminItem[];
+}
+
+interface AvisoOperacionAgenda {
+  variant: 'error' | 'success';
+  title?: string;
+  message: string;
 }
 
 function agruparTurnosPorDia(
@@ -40,18 +50,14 @@ function agruparTurnosPorDia(
     .map(([fechaIso, items]) => ({ fechaIso, turnos: items }));
 }
 
-export function AgendaSection({
-  usuarioActual,
-  soloAgendaPropia = false,
-}: AgendaSectionProps) {
+export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
   const hoyInicial = useMemo(() => obtenerHoyCordobaFrontend(), []);
-  const esAdminVistaEquipo =
-    usuarioActual.rol === 'admin' && !soloAgendaPropia;
+  const esAdmin = usuarioActual.rol === 'admin';
 
   const [vista, setVista] = useState<VistaAgenda>('dia');
   const [fechaPivote, setFechaPivote] = useState<string>(hoyInicial);
   const [peluqueroFiltroId, setPeluqueroFiltroId] = useState<string | null>(
-    soloAgendaPropia ? usuarioActual.id : null,
+    null,
   );
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -59,14 +65,19 @@ export function AgendaSection({
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
 
+  const [avisoOperacion, setAvisoOperacion] =
+    useState<AvisoOperacionAgenda | null>(null);
+  const [procesandoTurnoId, setProcesandoTurnoId] = useState<string | null>(
+    null,
+  );
+  const [modalPasadaAbierto, setModalPasadaAbierto] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     setCargando(true);
     setErrorCarga(null);
 
-    const filtroEfectivo = esAdminVistaEquipo
-      ? peluqueroFiltroId
-      : usuarioActual.id;
+    const filtroEfectivo = esAdmin ? peluqueroFiltroId : usuarioActual.id;
 
     fetchAgendaAdmin({
       vista,
@@ -95,34 +106,123 @@ export function AgendaSection({
     return () => {
       controller.abort();
     };
-  }, [
-    esAdminVistaEquipo,
-    fechaPivote,
-    peluqueroFiltroId,
-    refreshTick,
-    usuarioActual.id,
-    vista,
-  ]);
+  }, [esAdmin, fechaPivote, peluqueroFiltroId, refreshTick, usuarioActual.id, vista]);
 
   const hoyCordoba = agendaData?.hoy_cordoba ?? hoyInicial;
+  const ahoraIso = agendaData?.ahora_iso ?? new Date().toISOString();
   const turnos = agendaData?.turnos ?? [];
   const gruposPorDia = useMemo(() => agruparTurnosPorDia(turnos), [turnos]);
 
-  const mostrarProfesionalEnTarjeta =
-    esAdminVistaEquipo && peluqueroFiltroId === null;
+  const mostrarProfesionalEnTarjeta = esAdmin && peluqueroFiltroId === null;
 
   function handleDesplazarPeriodo(direccion: -1 | 1) {
     const saltoDias = vista === 'semana' ? 7 * direccion : direccion;
     setFechaPivote((prev) => sumarDiasIso(prev, saltoDias));
   }
 
+  function handleIrAHoyVistaDia() {
+    setVista('dia');
+    setFechaPivote(hoyCordoba);
+  }
+
+  async function handleCambiarAusencia(
+    turno: TurnoAgendaAdminItem,
+    ausente: boolean,
+  ): Promise<boolean> {
+    setProcesandoTurnoId(turno.id);
+    setAvisoOperacion(null);
+    const res = await cambiarAusenciaTurnoApi(turno.id, ausente);
+    setProcesandoTurnoId(null);
+
+    if (!res.ok) {
+      setAvisoOperacion({
+        variant: 'error',
+        title: 'No se pudo actualizar la asistencia',
+        message: res.error,
+      });
+      return false;
+    }
+
+    setAvisoOperacion({
+      variant: 'success',
+      message: ausente
+        ? 'Turno marcado como ausente.'
+        : 'Ausencia revertida a turno confirmado.',
+    });
+    setRefreshTick((prev) => prev + 1);
+    return true;
+  }
+
+  async function handleCancelarTurno(
+    turno: TurnoAgendaAdminItem,
+    motivo: string | null,
+  ): Promise<boolean> {
+    setProcesandoTurnoId(turno.id);
+    setAvisoOperacion(null);
+    const res = await cancelarTurnoAgendaApi(turno.id, motivo);
+    setProcesandoTurnoId(null);
+
+    if (!res.ok) {
+      setAvisoOperacion({
+        variant: 'error',
+        title: turno.es_sin_reserva
+          ? 'No se pudo anular el registro'
+          : 'No se pudo cancelar el turno',
+        message: res.error,
+      });
+      return false;
+    }
+
+    setAvisoOperacion({
+      variant: 'success',
+      message: turno.es_sin_reserva
+        ? 'Carga de cliente de pasada anulada.'
+        : 'Turno cancelado por el local.',
+    });
+    setRefreshTick((prev) => prev + 1);
+    return true;
+  }
+
+  function handlePasadaRegistrado(nuevoTurno: TurnoAgendaAdminItem) {
+    setModalPasadaAbierto(false);
+    setAvisoOperacion({
+      variant: 'success',
+      message: `Cliente de pasada registrado: ${nuevoTurno.servicio.nombre} (${nuevoTurno.hora_inicio_cordoba}–${nuevoTurno.hora_fin_cordoba}).`,
+    });
+    setRefreshTick((prev) => prev + 1);
+  }
+
+  function renderTarjetaTurno(turno: TurnoAgendaAdminItem) {
+    return (
+      <AgendaTurnoCard
+        key={turno.id}
+        turno={turno}
+        mostrarProfesional={mostrarProfesionalEnTarjeta}
+        accionesSlot={
+          <AgendaTurnoAcciones
+            turno={turno}
+            ahoraIso={ahoraIso}
+            procesando={procesandoTurnoId === turno.id}
+            onCambiarAusencia={handleCambiarAusencia}
+            onCancelarTurno={handleCancelarTurno}
+          />
+        }
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <StatusNotice
-        variant="error"
-        title="No se pudo cargar la agenda"
-        message={errorCarga}
-        onClose={() => setErrorCarga(null)}
+        variant={errorCarga ? 'error' : (avisoOperacion?.variant ?? 'error')}
+        title={
+          errorCarga ? 'No se pudo cargar la agenda' : avisoOperacion?.title
+        }
+        message={errorCarga ?? avisoOperacion?.message ?? null}
+        onClose={() => {
+          setErrorCarga(null);
+          setAvisoOperacion(null);
+        }}
       />
 
       <AgendaToolbar
@@ -131,7 +231,7 @@ export function AgendaSection({
         fechaDesde={agendaData?.fecha_desde ?? fechaPivote}
         fechaHasta={agendaData?.fecha_hasta ?? fechaPivote}
         hoyCordoba={hoyCordoba}
-        esAdminVistaEquipo={esAdminVistaEquipo}
+        esAdminVistaEquipo={esAdmin}
         peluqueros={agendaData?.peluqueros ?? []}
         peluqueroFiltroId={peluqueroFiltroId}
         totalTurnos={turnos.length}
@@ -142,6 +242,9 @@ export function AgendaSection({
         onIrAHoy={() => setFechaPivote(hoyCordoba)}
         onCambiarPeluquero={setPeluqueroFiltroId}
         onRefrescar={() => setRefreshTick((prev) => prev + 1)}
+        onAbrirModalPasada={() => setModalPasadaAbierto(true)}
+        onIrAHoyVistaDia={handleIrAHoyVistaDia}
+        deshabilitarPasada={!agendaData}
       />
 
       {cargando && !agendaData ? (
@@ -168,15 +271,7 @@ export function AgendaSection({
           </p>
         </section>
       ) : vista === 'dia' ? (
-        <div className="space-y-3">
-          {turnos.map((turno) => (
-            <AgendaTurnoCard
-              key={turno.id}
-              turno={turno}
-              mostrarProfesional={mostrarProfesionalEnTarjeta}
-            />
-          ))}
-        </div>
+        <div className="space-y-3">{turnos.map(renderTarjetaTurno)}</div>
       ) : (
         <div className="space-y-6">
           {gruposPorDia.map((grupo) => {
@@ -213,19 +308,24 @@ export function AgendaSection({
                 </div>
 
                 <div className="space-y-3">
-                  {grupo.turnos.map((turno) => (
-                    <AgendaTurnoCard
-                      key={turno.id}
-                      turno={turno}
-                      mostrarProfesional={mostrarProfesionalEnTarjeta}
-                    />
-                  ))}
+                  {grupo.turnos.map(renderTarjetaTurno)}
                 </div>
               </section>
             );
           })}
         </div>
       )}
+
+      <ClientePasadaModal
+        abierto={modalPasadaAbierto}
+        esAdmin={esAdmin}
+        usuarioActualId={usuarioActual.id}
+        peluqueroFiltroId={peluqueroFiltroId}
+        peluquerosActivos={agendaData?.peluqueros_activos ?? []}
+        serviciosPasada={agendaData?.servicios_pasada ?? []}
+        onCerrar={() => setModalPasadaAbierto(false)}
+        onRegistrado={handlePasadaRegistrado}
+      />
     </div>
   );
 }

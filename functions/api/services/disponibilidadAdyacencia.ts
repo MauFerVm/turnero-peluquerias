@@ -60,18 +60,53 @@ function minutoDelDiaAIsoUtc(fechaIso: string, totalMinutos: number): string {
 
 export function generarCandidatosConPaso(params: {
   fechaIso: string;
+  franjasBase?: readonly IntervaloMinutosDia[];
+  bordesFinAlineados?: ReadonlySet<number>;
   intervalosAgenda: readonly IntervaloMinutosDia[];
   duracionMinutos: number;
   pasoMinutos: number;
   minutoCorteHoy: number;
 }): SlotPeluquero[] {
-  const { fechaIso, intervalosAgenda, duracionMinutos, pasoMinutos, minutoCorteHoy } = params;
+  const {
+    fechaIso,
+    franjasBase = [],
+    bordesFinAlineados,
+    intervalosAgenda,
+    duracionMinutos,
+    pasoMinutos,
+    minutoCorteHoy,
+  } = params;
   const slots: SlotPeluquero[] = [];
+
   for (const tramo of intervalosAgenda) {
-    let inicio = Math.ceil(tramo.inicio / PASO_SLOT_MINUTOS) * PASO_SLOT_MINUTOS;
-    if (minutoCorteHoy > inicio) {
-      inicio += Math.ceil((minutoCorteHoy - inicio) / pasoMinutos) * pasoMinutos;
+    const franjaContenedora = franjasBase.find(
+      (f) => tramo.inicio >= f.inicio && tramo.fin <= f.fin,
+    );
+
+    // Si el tramo arranca tras un turno web confirmado o excepción parcial limpia (múltiplo de 15 min),
+    // se pega a ese borde; si proviene de un cliente de pasada no alineado (ej. fin 10:50),
+    // mantiene la grilla anclada a múltiplos de `pasoMinutos` desde el inicio de la franja del profesional.
+    let anclaGrilla: number;
+    if (!franjaContenedora) {
+      anclaGrilla =
+        Math.ceil(tramo.inicio / PASO_SLOT_MINUTOS) * PASO_SLOT_MINUTOS;
+    } else if (tramo.inicio === franjaContenedora.inicio) {
+      anclaGrilla = franjaContenedora.inicio;
+    } else if (
+      bordesFinAlineados?.has(tramo.inicio) &&
+      tramo.inicio % PASO_SLOT_MINUTOS === 0
+    ) {
+      anclaGrilla = tramo.inicio;
+    } else {
+      anclaGrilla = franjaContenedora.inicio;
     }
+
+    const minimoInicio = Math.max(tramo.inicio, minutoCorteHoy);
+    let inicio = anclaGrilla;
+    if (minimoInicio > inicio) {
+      inicio += Math.ceil((minimoInicio - inicio) / pasoMinutos) * pasoMinutos;
+    }
+
     while (inicio + duracionMinutos <= tramo.fin) {
       const fin = inicio + duracionMinutos;
       slots.push({
