@@ -1,11 +1,17 @@
 import { type Context, Hono } from 'hono';
-import { MAX_BYTES_IMAGEN_GALERIA } from '../../../shared/schemas/galeria';
+import {
+  galeriaImagenIdParamSchema,
+  MAX_BYTES_IMAGEN_GALERIA,
+} from '../../../shared/schemas/galeria';
 import {
   CupoGaleriaAlcanzadoError,
+  editarDescripcionImagenGaleriaAdmin,
+  eliminarImagenGaleriaAdmin,
   GaleriaNoEncontradaError,
   GaleriaPermisoDenegadoError,
   GaleriaValidacionError,
   obtenerGaleriaAdmin,
+  reordenarImagenesGaleriaAdmin,
   subirImagenGaleriaAdmin,
 } from '../services/galeriaAdminService';
 import type { ApiEnv } from '../types';
@@ -134,6 +140,108 @@ adminGaleriaRoutes.post('/', async (c) => {
       descripcionRaw,
     });
     return c.json({ ok: true, ...resultado }, 201);
+  } catch (err) {
+    return responderErrorGaleria(c, err);
+  }
+});
+
+// IMPORTANTE: registrar `/orden` antes de `/:id` para que `:id` no capture `"orden"`
+adminGaleriaRoutes.patch('/orden', async (c) => {
+  const auth = c.get('auth');
+  if (!auth) {
+    return c.json({ ok: false, error: 'No hay una sesión activa.' }, 401);
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json(
+      { ok: false, error: 'El cuerpo de la solicitud no es un JSON válido.' },
+      400,
+    );
+  }
+
+  try {
+    const resultado = await reordenarImagenesGaleriaAdmin(c.env, auth, rawBody);
+    return c.json({ ok: true, ...resultado }, 200);
+  } catch (err) {
+    return responderErrorGaleria(c, err);
+  }
+});
+
+adminGaleriaRoutes.patch('/:id', async (c) => {
+  const auth = c.get('auth');
+  if (!auth) {
+    return c.json({ ok: false, error: 'No hay una sesión activa.' }, 401);
+  }
+
+  const paramParsed = galeriaImagenIdParamSchema.safeParse({
+    id: c.req.param('id'),
+  });
+  if (!paramParsed.success) {
+    return c.json(
+      {
+        ok: false,
+        error:
+          paramParsed.error.issues[0]?.message ??
+          'El identificador de la imagen no es válido.',
+      },
+      400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json(
+      { ok: false, error: 'El cuerpo de la solicitud no es un JSON válido.' },
+      400,
+    );
+  }
+
+  try {
+    const resultado = await editarDescripcionImagenGaleriaAdmin(
+      c.env,
+      auth,
+      paramParsed.data.id,
+      rawBody,
+    );
+    return c.json({ ok: true, ...resultado }, 200);
+  } catch (err) {
+    return responderErrorGaleria(c, err);
+  }
+});
+
+adminGaleriaRoutes.delete('/:id', async (c) => {
+  const auth = c.get('auth');
+  if (!auth) {
+    return c.json({ ok: false, error: 'No hay una sesión activa.' }, 401);
+  }
+
+  const paramParsed = galeriaImagenIdParamSchema.safeParse({
+    id: c.req.param('id'),
+  });
+  if (!paramParsed.success) {
+    return c.json(
+      {
+        ok: false,
+        error:
+          paramParsed.error.issues[0]?.message ??
+          'El identificador de la imagen no es válido.',
+      },
+      400,
+    );
+  }
+
+  try {
+    const resultado = await eliminarImagenGaleriaAdmin(
+      c.env,
+      auth,
+      paramParsed.data.id,
+    );
+    return c.json({ ok: true, ...resultado }, 200);
   } catch (err) {
     return responderErrorGaleria(c, err);
   }

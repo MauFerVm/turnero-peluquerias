@@ -12,6 +12,7 @@ export const publicNegocioRoutes = new Hono<ApiEnv>();
 publicNegocioRoutes.use('*', tenantResolver);
 
 publicNegocioRoutes.get('/', async (c) => {
+  c.header('Cache-Control', 'no-store');
   const tenant = c.get('tenant');
 
   if (!tenant) {

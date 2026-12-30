@@ -81,6 +81,32 @@ export async function listarImagenesGaleriaAdmin(
   );
 }
 
+export async function buscarImagenGaleriaActivaPorId(
+  env: SupabaseEnv,
+  params: { negocioId: string; imagenId: string },
+): Promise<GaleriaImagenAdminItem | null> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('galeria_imagenes')
+    .select(GALERIA_ADMIN_COLUMNS)
+    .eq('id', params.imagenId)
+    .eq('negocio_id', params.negocioId)
+    .is('eliminado_el', null)
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `Error al consultar la imagen de galería: ${error.message}`,
+    );
+  }
+
+  return data
+    ? mapearGaleriaImagenRow(data as unknown as GaleriaImagenRowRaw)
+    : null;
+}
+
 export async function subirArchivoGaleriaStorage(
   env: SupabaseEnv,
   params: {
@@ -164,4 +190,88 @@ export async function insertarImagenGaleriaBd(
   }
 
   return mapearGaleriaImagenRow(data as unknown as GaleriaImagenRowRaw);
+}
+
+export async function actualizarDescripcionImagenGaleriaBd(
+  env: SupabaseEnv,
+  params: {
+    negocioId: string;
+    imagenId: string;
+    descripcion: string | null;
+  },
+): Promise<GaleriaImagenAdminItem | null> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('galeria_imagenes')
+    .update({ descripcion: params.descripcion })
+    .eq('id', params.imagenId)
+    .eq('negocio_id', params.negocioId)
+    .is('eliminado_el', null)
+    .select(GALERIA_ADMIN_COLUMNS)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `Error al actualizar la descripción de la imagen: ${error.message}`,
+    );
+  }
+
+  return data
+    ? mapearGaleriaImagenRow(data as unknown as GaleriaImagenRowRaw)
+    : null;
+}
+
+export async function actualizarOrdenSecuencialGaleriaBd(
+  env: SupabaseEnv,
+  params: {
+    negocioId: string;
+    ordenIds: readonly string[];
+  },
+): Promise<void> {
+  const supabase = getSupabaseAdminClient(env);
+
+  await Promise.all(
+    params.ordenIds.map(async (imagenId, idx) => {
+      const nuevoOrden = idx + 1;
+      const { error } = await supabase
+        .from('galeria_imagenes')
+        .update({ orden: nuevoOrden })
+        .eq('id', imagenId)
+        .eq('negocio_id', params.negocioId)
+        .is('eliminado_el', null);
+
+      if (error) {
+        throw new Error(
+          `Error al actualizar el orden de la galería: ${error.message}`,
+        );
+      }
+    }),
+  );
+}
+
+export async function archivarImagenGaleriaSoftDeleteBd(
+  env: SupabaseEnv,
+  params: {
+    negocioId: string;
+    imagenId: string;
+    eliminadoElIso: string;
+  },
+): Promise<boolean> {
+  const supabase = getSupabaseAdminClient(env);
+
+  const { data, error } = await supabase
+    .from('galeria_imagenes')
+    .update({ eliminado_el: params.eliminadoElIso })
+    .eq('id', params.imagenId)
+    .eq('negocio_id', params.negocioId)
+    .is('eliminado_el', null)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Error al eliminar la imagen de la galería: ${error.message}`);
+  }
+
+  return Boolean(data);
 }

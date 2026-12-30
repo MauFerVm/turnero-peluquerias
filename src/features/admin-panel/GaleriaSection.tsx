@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { GaleriaImagenAdminItem } from '../../../shared/schemas/galeria';
 import { StatusNotice } from '../../components/StatusNotice';
+import { GaleriaItemCard } from './galeria/GaleriaItemCard';
 import { GaleriaUploadCard } from './galeria/GaleriaUploadCard';
-import { fetchGaleriaAdmin } from './galeria/galeriaApi';
+import {
+  editarDescripcionGaleriaApi,
+  eliminarImagenGaleriaApi,
+  fetchGaleriaAdmin,
+  reordenarGaleriaApi,
+} from './galeria/galeriaApi';
 
 interface AvisoGaleria {
   variant: 'error' | 'success';
@@ -15,6 +21,10 @@ export function GaleriaSection() {
   const [totalActivas, setTotalActivas] = useState(0);
   const [maxFotosGaleria, setMaxFotosGaleria] = useState(10);
   const [cargando, setCargando] = useState(true);
+  const [reordenando, setReordenando] = useState(false);
+  const [procesandoImagenId, setProcesandoImagenId] = useState<string | null>(
+    null,
+  );
   const [aviso, setAviso] = useState<AvisoGaleria | null>(null);
 
   const cargarGaleria = useCallback(async (signal?: AbortSignal) => {
@@ -70,6 +80,104 @@ export function GaleriaSection() {
     });
   }
 
+  async function handleMoverImagen(indiceActual: number, direccion: -1 | 1) {
+    const indiceDestino = indiceActual + direccion;
+    if (
+      reordenando ||
+      procesandoImagenId !== null ||
+      indiceDestino < 0 ||
+      indiceDestino >= imagenes.length
+    ) {
+      return;
+    }
+
+    const copia = [...imagenes];
+    const [movida] = copia.splice(indiceActual, 1);
+    if (!movida) return;
+    copia.splice(indiceDestino, 0, movida);
+
+    const ordenIds = copia.map((item) => item.id);
+    setReordenando(true);
+    setAviso(null);
+
+    const res = await reordenarGaleriaApi(ordenIds);
+    setReordenando(false);
+
+    if (!res.ok) {
+      setAviso({
+        variant: 'error',
+        title: 'No se pudo reordenar la galería',
+        message: res.error,
+      });
+      return;
+    }
+
+    setImagenes(res.data);
+    setAviso({
+      variant: 'success',
+      message: 'Orden de la galería actualizado.',
+    });
+  }
+
+  async function handleGuardarDescripcion(
+    imagenId: string,
+    nuevaDescripcion: string | null,
+  ): Promise<boolean> {
+    setProcesandoImagenId(imagenId);
+    setAviso(null);
+
+    const res = await editarDescripcionGaleriaApi(imagenId, nuevaDescripcion);
+    setProcesandoImagenId(null);
+
+    if (!res.ok) {
+      setAviso({
+        variant: 'error',
+        title: 'No se pudo guardar la descripción',
+        message: res.error,
+      });
+      return false;
+    }
+
+    setImagenes((prev) =>
+      prev.map((img) => (img.id === imagenId ? res.data : img)),
+    );
+    setAviso({
+      variant: 'success',
+      message: nuevaDescripcion
+        ? 'Descripción actualizada.'
+        : 'Descripción eliminada de la foto.',
+    });
+    return true;
+  }
+
+  async function handleEliminarImagen(imagenId: string): Promise<boolean> {
+    setProcesandoImagenId(imagenId);
+    setAviso(null);
+
+    const res = await eliminarImagenGaleriaApi(imagenId);
+    setProcesandoImagenId(null);
+
+    if (!res.ok) {
+      setAviso({
+        variant: 'error',
+        title: 'No se pudo eliminar la foto',
+        message: res.error,
+      });
+      return false;
+    }
+
+    setImagenes((prev) => prev.filter((img) => img.id !== imagenId));
+    setTotalActivas(res.data.total_activas);
+    setMaxFotosGaleria(res.data.max_fotos_galeria);
+    setAviso({
+      variant: 'success',
+      message: `Foto eliminada (${res.data.total_activas} / ${res.data.max_fotos_galeria} utilizadas).`,
+    });
+    return true;
+  }
+
+  const bloqueadoGlobal = reordenando || procesandoImagenId !== null;
+
   return (
     <div className="space-y-5">
       <StatusNotice
@@ -105,59 +213,48 @@ export function GaleriaSection() {
             style={{ color: 'var(--color-brand-text-muted)' }}
           >
             Subí tu primera imagen desde el formulario superior para mostrar tus
-            trabajos.
+            trabajos en la página principal.
           </p>
         </section>
       ) : (
         <section className="ui-card space-y-4 p-4 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-bold">Fotos cargadas actualmente</h3>
+            <div>
+              <h3 className="text-base font-bold">
+                Fotos activas en el carrusel público
+              </h3>
+              <p
+                className="text-xs"
+                style={{ color: 'var(--color-brand-text-muted)' }}
+              >
+                Usá ↑ y ↓ para definir el orden en que aparecen en la portada
+                del local.
+              </p>
+            </div>
             <span
               className="text-xs font-semibold"
               style={{ color: 'var(--color-brand-text-muted)' }}
             >
-              {imagenes.length} {imagenes.length === 1 ? 'imagen' : 'imágenes'}
+              {reordenando
+                ? 'Guardando orden...'
+                : `${imagenes.length} ${imagenes.length === 1 ? 'imagen' : 'imágenes'}`}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {imagenes.map((img, idx) => (
-              <article
+              <GaleriaItemCard
                 key={img.id}
-                className="overflow-hidden rounded-xl border"
-                style={{
-                  backgroundColor: 'var(--color-brand-bg)',
-                  borderColor: 'var(--color-brand-border)',
-                }}
-              >
-                <div className="relative aspect-[4/5] w-full">
-                  <img
-                    src={img.url_publica}
-                    alt={
-                      img.descripcion?.trim() ||
-                      `Foto de galería ${idx + 1}`
-                    }
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
-                  <span
-                    className="absolute top-2 left-2 rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold"
-                    style={{
-                      backgroundColor:
-                        'color-mix(in srgb, var(--color-brand-surface) 88%, transparent)',
-                      borderColor: 'var(--color-brand-border)',
-                    }}
-                  >
-                    #{img.orden}
-                  </span>
-                </div>
-
-                {img.descripcion?.trim() && (
-                  <p className="truncate px-2.5 py-2 text-xs font-medium">
-                    {img.descripcion.trim()}
-                  </p>
-                )}
-              </article>
+                imagen={img}
+                posicion={idx + 1}
+                esPrimera={idx === 0}
+                esUltima={idx === imagenes.length - 1}
+                bloqueadoGlobal={bloqueadoGlobal}
+                procesandoEsta={procesandoImagenId === img.id}
+                onMover={(dir) => void handleMoverImagen(idx, dir)}
+                onGuardarDescripcion={handleGuardarDescripcion}
+                onEliminar={handleEliminarImagen}
+              />
             ))}
           </div>
         </section>

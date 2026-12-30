@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   FotoGaleriaPublicaItem,
   HorarioPublicoNegocioItem,
@@ -69,6 +69,7 @@ export function App() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const estabaEnPanelRef = useRef(esRutaPanelInterno(pathname));
 
   const cargarNegocio = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -134,6 +135,19 @@ export function App() {
     void cargarNegocio(controller.signal);
     return () => controller.abort();
   }, [cargarNegocio]);
+
+  // Al volver del panel interno hacia la web pública en la misma pestaña, recargamos
+  // los datos públicos para reflejar cambios en galería, servicios u horarios al instante.
+  useEffect(() => {
+    const ahoraEnPanel = esRutaPanelInterno(pathname);
+    if (estabaEnPanelRef.current && !ahoraEnPanel) {
+      const controller = new AbortController();
+      void cargarNegocio(controller.signal);
+      estabaEnPanelRef.current = false;
+      return () => controller.abort();
+    }
+    estabaEnPanelRef.current = ahoraEnPanel;
+  }, [pathname, cargarNegocio]);
 
   // Cuando el negocio está en estado `pausado` o `baja`, bloqueamos toda la web
   // pública, `/acceso` y `/panel` con la pantalla neutra, dejando libre únicamente

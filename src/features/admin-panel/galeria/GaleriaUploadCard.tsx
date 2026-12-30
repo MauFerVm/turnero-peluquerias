@@ -199,14 +199,14 @@ export function GaleriaUploadCard({
         />
       </div>
 
-      {cupoAlcanzado && (
+      {cupoAlcanzado ? (
         <div className="ui-alert-warning text-xs font-medium">
           Alcanzaste el tope de {maxFotosGaleria} fotos activas habilitadas para
-          este local.
+          este local. Eliminá alguna foto cargada abajo para liberar lugar y
+          subir otra.
         </div>
-      )}
-
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      ) : (
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <label htmlFor="galeria-archivo-input" className="ui-label mb-1.5">
@@ -342,13 +342,14 @@ export function GaleriaUploadCard({
 
           <button
             type="submit"
-            disabled={!comprimida || cupoAlcanzado || comprimiendo || subiendo}
+            disabled={!comprimida || comprimiendo || subiendo}
             className="ui-btn-primary text-xs sm:text-sm"
           >
             {subiendo ? 'Subiendo foto...' : 'Subir foto'}
           </button>
         </div>
-      </form>
+        </form>
+      )}
     </section>
   );
 }

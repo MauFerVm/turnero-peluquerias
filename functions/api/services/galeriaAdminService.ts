@@ -1,9 +1,15 @@
 import {
+  actualizarDescripcionGaleriaSchema,
   descripcionImagenGaleriaSchema,
   type GaleriaAdminListadoData,
   type GaleriaImagenAdminItem,
+  reordenarGaleriaSchema,
 } from '../../../shared/schemas/galeria';
 import {
+  actualizarDescripcionImagenGaleriaBd,
+  actualizarOrdenSecuencialGaleriaBd,
+  archivarImagenGaleriaSoftDeleteBd,
+  buscarImagenGaleriaActivaPorId,
   eliminarArchivoGaleriaStorage,
   insertarImagenGaleriaBd,
   listarImagenesGaleriaAdmin,
@@ -50,27 +56,49 @@ export class CupoGaleriaAlcanzadoError extends Error {
 }
 
 export interface GaleriaAdminServiceDeps {
+  ahora?: Date;
   generarUuid: () => string;
   obtenerCupoMaxFotosGaleriaNegocio: typeof obtenerCupoMaxFotosGaleriaNegocio;
   listarImagenesGaleriaAdmin: typeof listarImagenesGaleriaAdmin;
+  buscarImagenGaleriaActivaPorId: typeof buscarImagenGaleriaActivaPorId;
   subirArchivoGaleriaStorage: typeof subirArchivoGaleriaStorage;
   eliminarArchivoGaleriaStorage: typeof eliminarArchivoGaleriaStorage;
   insertarImagenGaleriaBd: typeof insertarImagenGaleriaBd;
+  actualizarDescripcionImagenGaleriaBd: typeof actualizarDescripcionImagenGaleriaBd;
+  actualizarOrdenSecuencialGaleriaBd: typeof actualizarOrdenSecuencialGaleriaBd;
+  archivarImagenGaleriaSoftDeleteBd: typeof archivarImagenGaleriaSoftDeleteBd;
 }
 
 const DEFAULT_DEPS: GaleriaAdminServiceDeps = {
   generarUuid: () => crypto.randomUUID(),
   obtenerCupoMaxFotosGaleriaNegocio,
   listarImagenesGaleriaAdmin,
+  buscarImagenGaleriaActivaPorId,
   subirArchivoGaleriaStorage,
   eliminarArchivoGaleriaStorage,
   insertarImagenGaleriaBd,
+  actualizarDescripcionImagenGaleriaBd,
+  actualizarOrdenSecuencialGaleriaBd,
+  archivarImagenGaleriaSoftDeleteBd,
 };
 
 function exigirRolAdminGaleria(auth: AuthContext): void {
   if (auth.rol !== 'admin') {
     throw new GaleriaPermisoDenegadoError();
   }
+}
+
+/**
+ * Determina si `ruta_storage` corresponde a un objeto real del bucket `galeria-negocios`
+ * (no nula, no vacía y que no sea una URL externa `http://` o `https://`).
+ */
+export function esRutaStorageEliminable(
+  rutaStorage: string | null | undefined,
+): rutaStorage is string {
+  if (typeof rutaStorage !== 'string') return false;
+  const limpia = rutaStorage.trim();
+  if (limpia.length === 0) return false;
+  return !/^https?:\/\//i.test(limpia);
 }
 
 export async function obtenerGaleriaAdmin(
@@ -111,11 +139,6 @@ export interface SubirImagenGaleriaResult {
   max_fotos_galeria: number;
 }
 
-/**
- * Valida descripción (Zod), tamaño `<= 2 MB`, tipo MIME y `magic bytes` reales (`Uint8Array`),
- * verifica el cupo `max_fotos_galeria` antes de tocar Storage, sube al bucket `galeria-negocios`
- * y registra en `galeria_imagenes` aplicando rollback inmediato sobre Storage si falla el INSERT.
- */
 export async function subirImagenGaleriaAdmin(
   env: EnvBindings,
   auth: AuthContext,
@@ -198,5 +221,153 @@ export async function subirImagenGaleriaAdmin(
     imagen: imagenCreada,
     total_activas: imagenesActivas.length + 1,
     max_fotos_galeria: maxFotos,
+  };
+}
+
+export async function editarDescripcionImagenGaleriaAdmin(
+  env: EnvBindings,
+  auth: AuthContext,
+  imagenId: string,
+  rawBody: unknown,
+  depsOverride: Partial<GaleriaAdminServiceDeps> = {},
+): Promise<{ imagen: GaleriaImagenAdminItem }> {
+  exigirRolAdminGaleria(auth);
+  const deps: GaleriaAdminServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+
+  const bodyParsed = actualizarDescripcionGaleriaSchema.safeParse(rawBody);
+  if (!bodyParsed.success) {
+    throw new GaleriaValidacionError(
+      bodyParsed.error.issues[0]?.message ??
+        'La descripción ingresada no es válida.',
+    );
+  }
+
+  const actualizada = await deps.actualizarDescripcionImagenGaleriaBd(env, {
+    negocioId: auth.negocioId,
+    imagenId,
+    descripcion: bodyParsed.data.descripcion,
+  });
+
+  if (!actualizada) {
+    throw new GaleriaNoEncontradaError(
+      'La imagen indicada no existe o ya fue eliminada.',
+    );
+  }
+
+  return { imagen: actualizada };
+}
+
+export async function reordenarImagenesGaleriaAdmin(
+  env: EnvBindings,
+  auth: AuthContext,
+  rawBody: unknown,
+  depsOverride: Partial<GaleriaAdminServiceDeps> = {},
+): Promise<{ imagenes: GaleriaImagenAdminItem[] }> {
+  exigirRolAdminGaleria(auth);
+  const deps: GaleriaAdminServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+
+  const bodyParsed = reordenarGaleriaSchema.safeParse(rawBody);
+  if (!bodyParsed.success) {
+    throw new GaleriaValidacionError(
+      bodyParsed.error.issues[0]?.message ??
+        'Los datos de reordenamiento no son válidos.',
+    );
+  }
+
+  const ordenIds = bodyParsed.data.orden_ids;
+  const imagenesActivas = await deps.listarImagenesGaleriaAdmin(
+    env,
+    auth.negocioId,
+  );
+  const mapaActivas = new Map(imagenesActivas.map((img) => [img.id, img]));
+
+  for (const id of ordenIds) {
+    if (!mapaActivas.has(id)) {
+      throw new GaleriaValidacionError(
+        'Uno o más identificadores no corresponden a fotos activas de este local.',
+      );
+    }
+  }
+
+  if (ordenIds.length !== imagenesActivas.length) {
+    throw new GaleriaValidacionError(
+      'El listado de reordenamiento debe incluir todas las fotos activas de la galería.',
+    );
+  }
+
+  await deps.actualizarOrdenSecuencialGaleriaBd(env, {
+    negocioId: auth.negocioId,
+    ordenIds,
+  });
+
+  const imagenesReordenadas = ordenIds.map((id, idx) => ({
+    ...mapaActivas.get(id)!,
+    orden: idx + 1,
+  }));
+
+  return { imagenes: imagenesReordenadas };
+}
+
+export async function eliminarImagenGaleriaAdmin(
+  env: EnvBindings,
+  auth: AuthContext,
+  imagenId: string,
+  depsOverride: Partial<GaleriaAdminServiceDeps> = {},
+): Promise<{
+  eliminada_id: string;
+  eliminado_storage: boolean;
+  total_activas: number;
+  max_fotos_galeria: number;
+}> {
+  exigirRolAdminGaleria(auth);
+  const deps: GaleriaAdminServiceDeps = { ...DEFAULT_DEPS, ...depsOverride };
+  const ahora = deps.ahora ? new Date(deps.ahora) : new Date();
+
+  const imagen = await deps.buscarImagenGaleriaActivaPorId(env, {
+    negocioId: auth.negocioId,
+    imagenId,
+  });
+
+  if (!imagen) {
+    throw new GaleriaNoEncontradaError(
+      'La imagen indicada no existe o ya fue eliminada.',
+    );
+  }
+
+  const archivada = await deps.archivarImagenGaleriaSoftDeleteBd(env, {
+    negocioId: auth.negocioId,
+    imagenId: imagen.id,
+    eliminadoElIso: ahora.toISOString(),
+  });
+
+  if (!archivada) {
+    throw new GaleriaNoEncontradaError(
+      'La imagen indicada ya había sido eliminada.',
+    );
+  }
+
+  let eliminadoStorage = false;
+  if (esRutaStorageEliminable(imagen.ruta_storage)) {
+    try {
+      await deps.eliminarArchivoGaleriaStorage(env, imagen.ruta_storage.trim());
+      eliminadoStorage = true;
+    } catch (storageErr) {
+      console.error(
+        '[galeriaAdminService] Error controlado al eliminar objeto físico de Storage:',
+        storageErr,
+      );
+    }
+  }
+
+  const [maxFotos, imagenesRestantes] = await Promise.all([
+    deps.obtenerCupoMaxFotosGaleriaNegocio(env, auth.negocioId),
+    deps.listarImagenesGaleriaAdmin(env, auth.negocioId),
+  ]);
+
+  return {
+    eliminada_id: imagen.id,
+    eliminado_storage: eliminadoStorage,
+    total_activas: imagenesRestantes.length,
+    max_fotos_galeria: maxFotos ?? 10,
   };
 }
