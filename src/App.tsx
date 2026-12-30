@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type {
   FotoGaleriaPublicaItem,
   HorarioPublicoNegocioItem,
@@ -29,6 +29,16 @@ interface NegocioApiResponse {
   total_peluqueros_activos?: number;
   error?: string;
 }
+
+const RUTA_DEV_PREVIEW_LANDING = '/dev/preview-landing';
+
+const DevLandingPreviewLazy = import.meta.env.DEV
+  ? lazy(() =>
+      import('./features/public-landing/DevLandingPreviewPage').then((m) => ({
+        default: m.DevLandingPreviewPage,
+      })),
+    )
+  : null;
 
 function extraerTokenAutogestion(pathname: string): string | null {
   const match = /^\/turno\/([^/]+)$/.exec(pathname);
@@ -126,6 +136,10 @@ export function App() {
   useEffect(() => {
     if (pathname === '/panel/mi-agenda') {
       navigate('/panel/agenda', { replace: true });
+      return;
+    }
+    if (!import.meta.env.DEV && pathname === RUTA_DEV_PREVIEW_LANDING) {
+      navigate('/', { replace: true });
     }
   }, [pathname]);
 
@@ -134,6 +148,19 @@ export function App() {
     void cargarNegocio(controller.signal);
     return () => controller.abort();
   }, [cargarNegocio]);
+
+  // Laboratorio exclusivo de desarrollo (eliminado por dead-code elimination en producción)
+  if (
+    import.meta.env.DEV &&
+    DevLandingPreviewLazy &&
+    pathname === RUTA_DEV_PREVIEW_LANDING
+  ) {
+    return (
+      <Suspense fallback={null}>
+        <DevLandingPreviewLazy />
+      </Suspense>
+    );
+  }
 
   // Cuando el negocio está en estado `pausado` o `baja`, bloqueamos toda la web
   // pública, `/acceso` y `/panel` con la pantalla neutra, dejando libre únicamente

@@ -5,7 +5,7 @@ import type {
   NegocioPublicoItem,
   ServicioPublicoItem,
 } from '../../../shared/schemas/negocio';
-import { currentSiteConfig } from '../../config/siteConfig';
+import { currentSiteConfig, type SiteConfig } from '../../config/siteConfig';
 import { navigate } from '../../lib/router';
 import { GaleriaCarousel } from './GaleriaCarousel';
 import {
@@ -25,6 +25,8 @@ export interface PublicLandingPageProps {
   loading: boolean;
   error: string | null;
   onReintentar: () => void;
+  /** Solo para previsualización de desarrollo: permite evaluar otra `SiteConfig` sin alterar `/`. */
+  siteConfigOverride?: SiteConfig;
 }
 
 export function PublicLandingPage({
@@ -35,9 +37,11 @@ export function PublicLandingPage({
   loading,
   error,
   onReintentar,
+  siteConfigOverride,
 }: PublicLandingPageProps) {
+  const siteConfigActiva = siteConfigOverride ?? currentSiteConfig;
   const nombreVisible =
-    negocio?.nombre_comercial?.trim() || currentSiteConfig.nombreComercial;
+    negocio?.nombre_comercial?.trim() || siteConfigActiva.nombreComercial;
   const portadaUrl = esUrlHttpSegura(negocio?.foto_portada_url);
   const sobreNosotrosTexto = negocio?.sobre_nosotros?.trim() || null;
 
@@ -94,7 +98,7 @@ export function PublicLandingPage({
           style={portadaUrl ? { color: colorClaroPortada } : undefined}
         >
           <img
-            src={currentSiteConfig.logoUrl}
+            src={siteConfigActiva.logoUrl}
             alt={nombreVisible}
             className="h-20 w-20 rounded-2xl border p-1 shadow-md sm:h-24 sm:w-24"
             style={{
@@ -115,7 +119,7 @@ export function PublicLandingPage({
                 : 'var(--color-brand-text-muted)',
             }}
           >
-            {currentSiteConfig.eslogan}
+            {siteConfigActiva.eslogan}
           </p>
 
           {negocio?.direccion && (
