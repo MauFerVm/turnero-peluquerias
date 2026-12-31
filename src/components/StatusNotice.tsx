@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-export type StatusNoticeVariant = 'error' | 'success' | 'warning';
+export type StatusNoticeVariant = 'error' | 'warning' | 'success' | 'info';
+
+export const STATUS_NOTICE_AUTO_CLOSE_MS = 4500;
 
 export interface StatusNoticeProps {
   variant: StatusNoticeVariant;
@@ -8,26 +10,22 @@ export interface StatusNoticeProps {
   title?: string;
   onClose?: () => void;
   /**
-   * Clave opcional para volver a mostrar el aviso aunque el texto del mensaje
-   * no haya cambiado (por ejemplo, al reintentar enviar un formulario con conflicto).
+   * Clave opcional para volver a disparar el aviso (y su verificación de scroll)
+   * aunque el texto del mensaje coincida con el intento anterior.
    */
   triggerKey?: string | number;
   /**
-   * Milisegundos para autocierre. Por defecto: 4000 ms en `success` y `null`
-   * (permanece abierto) en `error` y `warning`.
+   * Desplaza suavemente el aviso al centro de la pantalla si al mostrarse o cambiar
+   * quedó fuera del área visible (`true` por defecto; usar `false` en modales compactos).
    */
-  autoHideMs?: number | null;
-  /**
-   * Clases de espaciado aplicadas únicamente cuando el aviso se renderiza inline.
-   */
+  autoScroll?: boolean;
+  /** Clases adicionales de espaciado cuando el banner está visible. */
   className?: string;
 }
 
 interface VariantVisualConfig {
   inlineClass: string;
-  bgVar: string;
   borderVar: string;
-  textVar: string;
   role: 'alert' | 'status';
   ariaLive: 'assertive' | 'polite';
 }
@@ -35,29 +33,110 @@ interface VariantVisualConfig {
 const VARIANT_CONFIG: Record<StatusNoticeVariant, VariantVisualConfig> = {
   error: {
     inlineClass: 'ui-alert-error',
-    bgVar: 'var(--status-error-bg)',
     borderVar: 'var(--status-error-border)',
-    textVar: 'var(--status-error-text)',
     role: 'alert',
     ariaLive: 'assertive',
   },
   warning: {
     inlineClass: 'ui-alert-warning',
-    bgVar: 'var(--status-warning-bg)',
     borderVar: 'var(--status-warning-border)',
-    textVar: 'var(--status-warning-text)',
     role: 'alert',
     ariaLive: 'polite',
   },
   success: {
     inlineClass: 'ui-alert-success',
-    bgVar: 'var(--status-success-bg)',
     borderVar: 'var(--status-success-border)',
-    textVar: 'var(--status-success-text)',
+    role: 'status',
+    ariaLive: 'polite',
+  },
+  info: {
+    inlineClass: 'ui-alert-info',
+    borderVar: 'var(--status-info-border)',
     role: 'status',
     ariaLive: 'polite',
   },
 };
+
+/**
+ * Regla centralizada de autocierre:
+ * - `success` e `info` se cierran solos a los 4.5 s únicamente si reciben `onClose`.
+ * - `error` y `warning` nunca se cierran solos.
+ */
+export function resolverAutoCloseMsStatusNotice(
+  variant: StatusNoticeVariant,
+  tieneOnClose: boolean,
+): number | null {
+  if (!tieneOnClose) {
+    return null;
+  }
+  return variant === 'success' || variant === 'info'
+    ? STATUS_NOTICE_AUTO_CLOSE_MS
+    : null;
+}
+
+export function programarAutocierreStatusNotice(
+  autoCloseMs: number | null,
+  onAutoClose: () => void,
+): (() => void) | undefined {
+  if (!autoCloseMs || autoCloseMs <= 0) {
+    return undefined;
+  }
+  const timerId = setTimeout(onAutoClose, autoCloseMs);
+  return () => {
+    clearTimeout(timerId);
+  };
+}
+
+export function estaBannerVisibleEnViewport(
+  rect: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>,
+  viewportHeight: number,
+  viewportWidth: number,
+): boolean {
+  if (viewportHeight <= 0 || viewportWidth <= 0) {
+    return true;
+  }
+  return (
+    rect.top >= 0 &&
+    rect.bottom <= viewportHeight &&
+    rect.left >= 0 &&
+    rect.right <= viewportWidth
+  );
+}
+
+export interface ViewportScrollEnvironment {
+  innerHeight: number;
+  innerWidth: number;
+  clientHeight?: number;
+  clientWidth?: number;
+  matchMedia?: (query: string) => { matches: boolean };
+}
+
+export function ejecutarAutoScrollSiFueraDeViewport(
+  element: Pick<HTMLElement, 'getBoundingClientRect' | 'scrollIntoView'>,
+  env: ViewportScrollEnvironment,
+): boolean {
+  if (typeof element.scrollIntoView !== 'function') {
+    return false;
+  }
+
+  const viewportHeight = env.innerHeight || env.clientHeight || 0;
+  const viewportWidth = env.innerWidth || env.clientWidth || 0;
+  const rect = element.getBoundingClientRect();
+
+  if (estaBannerVisibleEnViewport(rect, viewportHeight, viewportWidth)) {
+    return false;
+  }
+
+  const prefersReducedMotion =
+    typeof env.matchMedia === 'function' &&
+    env.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  element.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'center',
+  });
+  return true;
+}
 
 export function StatusNotice({
   variant,
@@ -65,22 +144,16 @@ export function StatusNotice({
   title,
   onClose,
   triggerKey,
-  autoHideMs,
+  autoScroll = true,
   className = '',
 }: StatusNoticeProps) {
-  const anchorRef = useRef<HTMLDivElement | null>(null);
-  const isAnchorInViewRef = useRef(true);
-  const hasObserverReportedRef = useRef(false);
+  const bannerRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   const [dismissedSignature, setDismissedSignature] = useState<string | null>(
     null,
   );
-  const [lockedNotice, setLockedNotice] = useState<{
-    signature: string;
-    mode: 'inline' | 'floating';
-  } | null>(null);
 
   const trimmedMessage = message?.trim() ? message.trim() : null;
   const noticeSignature = trimmedMessage
@@ -88,87 +161,48 @@ export function StatusNotice({
     : null;
 
   useEffect(() => {
-    const anchor = anchorRef.current;
-    if (!anchor || typeof IntersectionObserver === 'undefined') {
-      return;
+    if (noticeSignature === null) {
+      setDismissedSignature(null);
     }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          isAnchorInViewRef.current = entry.isIntersecting;
-          hasObserverReportedRef.current = true;
-        }
-      },
-      { threshold: 0 },
-    );
-
-    observer.observe(anchor);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!noticeSignature) {
-      setLockedNotice(null);
-      return;
-    }
-
-    setLockedNotice((prev) => {
-      if (prev && prev.signature === noticeSignature) {
-        return prev;
-      }
-
-      let visible = isAnchorInViewRef.current;
-      if (
-        !hasObserverReportedRef.current &&
-        anchorRef.current &&
-        typeof window !== 'undefined'
-      ) {
-        const rect = anchorRef.current.getBoundingClientRect();
-        visible = rect.bottom >= 0 && rect.top <= window.innerHeight;
-      }
-
-      return {
-        signature: noticeSignature,
-        mode: visible ? 'inline' : 'floating',
-      };
-    });
   }, [noticeSignature]);
 
   const isActive =
-    noticeSignature !== null &&
-    dismissedSignature !== noticeSignature &&
-    lockedNotice?.signature === noticeSignature;
+    noticeSignature !== null && dismissedSignature !== noticeSignature;
 
-  const effectiveAutoHideMs =
-    autoHideMs !== undefined
-      ? autoHideMs
-      : variant === 'success'
-        ? 4000
-        : null;
+  const tieneOnClose = typeof onClose === 'function';
+  const autoCloseMs = resolverAutoCloseMsStatusNotice(variant, tieneOnClose);
 
   useEffect(() => {
-    if (
-      !isActive ||
-      !noticeSignature ||
-      !effectiveAutoHideMs ||
-      effectiveAutoHideMs <= 0
-    ) {
+    if (!isActive || !noticeSignature) {
       return;
     }
 
-    const timerId = window.setTimeout(() => {
+    return programarAutocierreStatusNotice(autoCloseMs, () => {
       setDismissedSignature(noticeSignature);
       onCloseRef.current?.();
-    }, effectiveAutoHideMs);
+    });
+  }, [isActive, noticeSignature, autoCloseMs]);
 
-    return () => {
-      window.clearTimeout(timerId);
-    };
-  }, [isActive, noticeSignature, effectiveAutoHideMs]);
+  useEffect(() => {
+    if (!isActive || !noticeSignature || !autoScroll) {
+      return;
+    }
+    const el = bannerRef.current;
+    if (!el || typeof window === 'undefined') {
+      return;
+    }
+
+    ejecutarAutoScrollSiFueraDeViewport(el, {
+      innerHeight: window.innerHeight,
+      innerWidth: window.innerWidth,
+      clientHeight: document.documentElement?.clientHeight,
+      clientWidth: document.documentElement?.clientWidth,
+      matchMedia:
+        typeof window.matchMedia === 'function'
+          ? window.matchMedia.bind(window)
+          : undefined,
+    });
+  }, [isActive, noticeSignature, autoScroll]);
 
   function handleClose() {
     if (noticeSignature) {
@@ -177,84 +211,34 @@ export function StatusNotice({
     onClose?.();
   }
 
+  if (!isActive || !trimmedMessage) {
+    return null;
+  }
+
   const cfg = VARIANT_CONFIG[variant];
-  const renderInline = isActive && lockedNotice?.mode === 'inline';
-  const renderFloating = isActive && lockedNotice?.mode === 'floating';
 
   return (
-    <div
-      ref={anchorRef}
-      className={
-        renderInline
-          ? className
-          : isActive
-            ? '-mt-px h-px w-full'
-            : 'pointer-events-none -mt-px h-px w-full'
-      }
-    >
-      {renderInline && trimmedMessage && (
-        <div
-          role={cfg.role}
-          aria-live={cfg.ariaLive}
-          className={`${cfg.inlineClass} flex items-start justify-between gap-3`}
-        >
-          <div className="min-w-0 flex-1">
-            {title && <p className="font-semibold">{title}</p>}
-            <p className={title ? 'mt-0.5' : undefined}>{trimmedMessage}</p>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Cerrar aviso"
-            className="shrink-0 cursor-pointer rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition hover:opacity-85"
-            style={{ borderColor: cfg.borderVar }}
-          >
-            Cerrar
-          </button>
+    <div ref={bannerRef} className={className || undefined}>
+      <div
+        role={cfg.role}
+        aria-live={cfg.ariaLive}
+        className={`${cfg.inlineClass} flex items-start justify-between gap-3`}
+      >
+        <div className="min-w-0 flex-1">
+          {title && <p className="font-semibold">{title}</p>}
+          <p className={title ? 'mt-0.5' : undefined}>{trimmedMessage}</p>
         </div>
-      )}
 
-      {renderFloating && trimmedMessage && (
-        <aside
-          role={cfg.role}
-          aria-live={cfg.ariaLive}
-          className="pointer-events-auto fixed right-4 bottom-4 left-4 z-40 rounded-2xl border p-4 shadow-xl sm:left-auto sm:w-96"
-          style={{
-            backgroundColor: 'var(--color-brand-surface)',
-            backgroundImage: `linear-gradient(${cfg.bgVar}, ${cfg.bgVar})`,
-            borderColor: cfg.borderVar,
-            color: cfg.textVar,
-          }}
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="Cerrar aviso"
+          className="shrink-0 cursor-pointer rounded-lg border px-2.5 py-0.5 text-xs font-semibold transition hover:opacity-85"
+          style={{ borderColor: cfg.borderVar }}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              {title && (
-                <p className="text-xs font-bold uppercase tracking-wide">
-                  {title}
-                </p>
-              )}
-              <p
-                className={`${
-                  title ? 'mt-1' : ''
-                } text-xs leading-relaxed sm:text-sm`}
-              >
-                {trimmedMessage}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleClose}
-              aria-label="Cerrar aviso"
-              className="shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:opacity-85"
-              style={{ borderColor: cfg.borderVar }}
-            >
-              Cerrar
-            </button>
-          </div>
-        </aside>
-      )}
+          Cerrar
+        </button>
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import {
   type MiembroEquipoItem,
 } from '../../../../shared/schemas/equipo';
 import type { ServicioItem } from '../../../../shared/schemas/servicios';
+import { StatusNotice } from '../../../components/StatusNotice';
 import { actualizarMiembroEquipoApi, crearPeluqueroApi } from './equipoApi';
 import { SelectorServiciosPeluquero } from './SelectorServiciosPeluquero';
 
@@ -38,6 +39,12 @@ export function EquipoFormCard({
   const [serviciosAltaIds, setServiciosAltaIds] = useState<string[]>([]);
   const [guardandoForm, setGuardandoForm] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
+  const [errorSeq, setErrorSeq] = useState(0);
+
+  function mostrarError(mensaje: string) {
+    setErrorFormulario(mensaje);
+    setErrorSeq((prev) => prev + 1);
+  }
 
   async function handleSubmitFormulario(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,7 +67,7 @@ export function EquipoFormCard({
 
       const validacion = actualizarMiembroEquipoSchema.safeParse(payloadRaw);
       if (!validacion.success) {
-        setErrorFormulario(
+        mostrarError(
           validacion.error.issues[0]?.message ?? 'Revisá los datos ingresados.',
         );
         return;
@@ -74,7 +81,7 @@ export function EquipoFormCard({
       setGuardandoForm(false);
 
       if (!resultado.ok) {
-        setErrorFormulario(resultado.error);
+        mostrarError(resultado.error);
         return;
       }
 
@@ -96,7 +103,7 @@ export function EquipoFormCard({
     });
 
     if (!validacion.success) {
-      setErrorFormulario(
+      mostrarError(
         validacion.error.issues[0]?.message ??
           'Revisá los datos del nuevo peluquero.',
       );
@@ -108,7 +115,7 @@ export function EquipoFormCard({
     setGuardandoForm(false);
 
     if (!resultado.ok) {
-      setErrorFormulario(resultado.error);
+      mostrarError(resultado.error);
       return;
     }
 
@@ -165,27 +172,16 @@ export function EquipoFormCard({
         className="mt-4 space-y-4"
         noValidate
       >
-        {errorFormulario && (
-          <div
-            role="alert"
-            className="rounded-xl border px-4 py-3 text-sm"
-            style={{
-              backgroundColor: 'var(--status-error-bg)',
-              borderColor: 'var(--status-error-border)',
-              color: 'var(--status-error-text)',
-            }}
-          >
-            {errorFormulario}
-          </div>
-        )}
+        <StatusNotice
+          variant="error"
+          message={errorFormulario}
+          triggerKey={errorSeq}
+          onClose={() => setErrorFormulario(null)}
+        />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label
-              htmlFor="equipo-nombre"
-              className="block text-xs font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--color-brand-text-muted)' }}
-            >
+            <label htmlFor="equipo-nombre" className="ui-label">
               Nombre *
             </label>
             <input
@@ -194,25 +190,18 @@ export function EquipoFormCard({
               maxLength={80}
               required
               value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setNombre(e.target.value);
+              }}
               disabled={guardandoForm}
               placeholder="Ej. Martín"
-              className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-              style={{
-                backgroundColor: 'var(--color-brand-surface)',
-                borderColor: 'var(--color-brand-border)',
-                color: 'var(--color-brand-text)',
-                ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-              }}
+              className="ui-input mt-1.5"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="equipo-apellido"
-              className="block text-xs font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--color-brand-text-muted)' }}
-            >
+            <label htmlFor="equipo-apellido" className="ui-label">
               Apellido *
             </label>
             <input
@@ -221,27 +210,20 @@ export function EquipoFormCard({
               maxLength={80}
               required
               value={apellido}
-              onChange={(e) => setApellido(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setApellido(e.target.value);
+              }}
               disabled={guardandoForm}
               placeholder="Ej. Gómez"
-              className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-              style={{
-                backgroundColor: 'var(--color-brand-surface)',
-                borderColor: 'var(--color-brand-border)',
-                color: 'var(--color-brand-text)',
-                ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-              }}
+              className="ui-input mt-1.5"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label
-              htmlFor="equipo-correo"
-              className="block text-xs font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--color-brand-text-muted)' }}
-            >
+            <label htmlFor="equipo-correo" className="ui-label">
               Correo de acceso *
             </label>
             <input
@@ -251,26 +233,19 @@ export function EquipoFormCard({
               maxLength={150}
               required
               value={correo}
-              onChange={(e) => setCorreo(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setCorreo(e.target.value);
+              }}
               disabled={guardandoForm}
               placeholder="martin@tupeluqueria.com.ar"
-              className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-              style={{
-                backgroundColor: 'var(--color-brand-surface)',
-                borderColor: 'var(--color-brand-border)',
-                color: 'var(--color-brand-text)',
-                ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-              }}
+              className="ui-input mt-1.5"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between">
-              <label
-                htmlFor="equipo-contrasena"
-                className="block text-xs font-semibold uppercase tracking-wide"
-                style={{ color: 'var(--color-brand-text-muted)' }}
-              >
+              <label htmlFor="equipo-contrasena" className="ui-label">
                 {editandoMiembro
                   ? 'Nueva contraseña (opcional)'
                   : 'Contraseña inicial *'}
@@ -290,20 +265,17 @@ export function EquipoFormCard({
               autoComplete="new-password"
               maxLength={128}
               value={contrasena}
-              onChange={(e) => setContrasena(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setContrasena(e.target.value);
+              }}
               disabled={guardandoForm}
               placeholder={
                 editandoMiembro
                   ? 'Dejar vacío para mantener la actual'
                   : 'Mínimo 8 caracteres'
               }
-              className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-              style={{
-                backgroundColor: 'var(--color-brand-surface)',
-                borderColor: 'var(--color-brand-border)',
-                color: 'var(--color-brand-text)',
-                ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-              }}
+              className="ui-input mt-1.5"
             />
           </div>
         </div>

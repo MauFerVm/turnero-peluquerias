@@ -40,6 +40,10 @@
   --status-warning-bg: light-dark(#fffbeb, rgba(120, 53, 15, 0.32));
   --status-warning-border: light-dark(#fde68a, rgba(251, 191, 36, 0.42));
   --status-warning-text: light-dark(#92400e, #fde68a);
+
+  --status-info-bg: light-dark(#eff6ff, rgba(30, 58, 138, 0.32));
+  --status-info-border: light-dark(#bfdbfe, rgba(96, 165, 250, 0.42));
+  --status-info-text: light-dark(#1e40af, #bfdbfe);
 }
 
 /* Scrollbar fina adaptable al tema en navegadores modernos + fallback WebKit */
@@ -258,6 +262,16 @@ select:-webkit-autofill {
     border: 1px solid var(--status-warning-border);
     background-color: var(--status-warning-bg);
     color: var(--status-warning-text);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .ui-alert-info {
+    border-radius: 0.75rem;
+    border: 1px solid var(--status-info-border);
+    background-color: var(--status-info-bg);
+    color: var(--status-info-text);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
     line-height: 1.25rem;

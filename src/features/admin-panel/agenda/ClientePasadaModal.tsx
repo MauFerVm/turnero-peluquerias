@@ -5,6 +5,7 @@ import type {
   TurnoAgendaAdminItem,
 } from '../../../../shared/schemas/agenda';
 import type { PeluqueroActivoResumen } from '../../../../shared/schemas/horarios';
+import { StatusNotice } from '../../../components/StatusNotice';
 import {
   formatearDuracionMinutos,
   formatearMonedaARS,
@@ -257,11 +258,13 @@ export function ClientePasadaModal({
           </p>
         ) : null}
 
-        {errorModal && (
-          <div className="ui-alert-error mt-4 text-xs font-medium">
-            {errorModal}
-          </div>
-        )}
+        <StatusNotice
+          variant="error"
+          message={errorModal}
+          autoScroll={false}
+          className="mt-4"
+          onClose={() => setErrorModal(null)}
+        />
 
         {pendienteConfirmar ? (
           <ClientePasadaAdvertenciaBox

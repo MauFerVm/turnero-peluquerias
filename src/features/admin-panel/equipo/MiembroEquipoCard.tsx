@@ -20,6 +20,7 @@ export interface MiembroEquipoCardProps {
   onAbrirEspecialidades: (miembro: MiembroEquipoItem) => void;
   onCerrarEspecialidades: () => void;
   onEspecialidadesGuardadas: (miembroActualizado: MiembroEquipoItem) => void;
+  onLimpiarAvisos?: () => void;
   onErrorOperacion: (mensaje: string) => void;
   onAlternarActivo: (miembro: MiembroEquipoItem) => void;
   onCambiarConfirmacionEliminar: (miembroId: string | null) => void;
@@ -38,6 +39,7 @@ export function MiembroEquipoCard({
   onAbrirEspecialidades,
   onCerrarEspecialidades,
   onEspecialidadesGuardadas,
+  onLimpiarAvisos,
   onErrorOperacion,
   onAlternarActivo,
   onCambiarConfirmacionEliminar,
@@ -60,6 +62,7 @@ export function MiembroEquipoCard({
   }
 
   async function handleGuardarEspecialidades() {
+    onLimpiarAvisos?.();
     const validacion = asignarServiciosMiembroSchema.safeParse({
       servicio_ids: seleccionServiciosIds,
     });

@@ -104,6 +104,7 @@ export function ExcepcionesPanel({
   async function handleRegistrarExcepcion(
     input: CrearExcepcionAgendaInput,
   ): Promise<boolean> {
+    setAviso(null);
     setEnviando(true);
     const resultado = await crearExcepcionAdminApi(input);
     setEnviando(false);
@@ -137,6 +138,7 @@ export function ExcepcionesPanel({
 
   async function handleConfirmarCancelacionYBloqueo() {
     if (!conflictoPendiente) return;
+    setAviso(null);
     setEnviando(true);
     const resultado = await crearExcepcionAdminApi({
       ...conflictoPendiente.solicitud,
@@ -168,6 +170,7 @@ export function ExcepcionesPanel({
   }
 
   async function handleLevantarExcepcion(id: string) {
+    setAviso(null);
     setEliminandoId(id);
     const res = await eliminarExcepcionAdminApi(id);
     setEliminandoId(null);
@@ -279,7 +282,10 @@ export function ExcepcionesPanel({
           </h3>
           <button
             type="button"
-            onClick={() => setIncluirPasadas((prev) => !prev)}
+            onClick={() => {
+              setAviso(null);
+              setIncluirPasadas((prev) => !prev);
+            }}
             className="ui-btn-secondary px-2.5 py-1 text-xs"
           >
             {incluirPasadas ? 'Ocultar pasadas' : 'Ver también pasadas'}

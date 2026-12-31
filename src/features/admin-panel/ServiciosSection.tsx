@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ServicioItem } from '../../../shared/schemas/servicios';
+import {
+  StatusNotice,
+  type StatusNoticeVariant,
+} from '../../components/StatusNotice';
 import { ServicioFormCard } from './servicios/ServicioFormCard';
 import { ServicioItemCard } from './servicios/ServicioItemCard';
 import {
@@ -11,8 +15,14 @@ import {
 export function ServiciosSection() {
   const [servicios, setServicios] = useState<ServicioItem[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [errorCargaInicial, setErrorCargaInicial] = useState<string | null>(
+    null,
+  );
+  const [aviso, setAviso] = useState<{
+    variant: StatusNoticeVariant;
+    message: string;
+    seq: number;
+  } | null>(null);
 
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const [editandoServicio, setEditandoServicio] = useState<ServicioItem | null>(
@@ -27,17 +37,21 @@ export function ServiciosSection() {
 
   const formCardRef = useRef<HTMLDivElement | null>(null);
 
+  function mostrarAviso(variant: StatusNoticeVariant, message: string) {
+    setAviso((prev) => ({ variant, message, seq: (prev?.seq ?? 0) + 1 }));
+  }
+
   const cargarServicios = useCallback(async (signal?: AbortSignal) => {
     try {
       setCargando(true);
-      setErrorCarga(null);
+      setErrorCargaInicial(null);
       const lista = await listarServiciosApi(signal);
       setServicios(lista);
     } catch (err) {
       if (signal?.aborted) {
         return;
       }
-      setErrorCarga(
+      setErrorCargaInicial(
         err instanceof Error
           ? err.message
           : 'No se pudo cargar el catálogo de servicios.',
@@ -60,7 +74,7 @@ export function ServiciosSection() {
   function abrirCrearServicio() {
     setEditandoServicio(null);
     setFormMountSeq((prev) => prev + 1);
-    setMensajeExito(null);
+    setAviso(null);
     setConfirmandoEliminarId(null);
     setFormularioAbierto(true);
   }
@@ -68,16 +82,16 @@ export function ServiciosSection() {
   function abrirEditarServicio(servicio: ServicioItem) {
     setEditandoServicio(servicio);
     setFormMountSeq((prev) => prev + 1);
-    setMensajeExito(null);
+    setAviso(null);
     setConfirmandoEliminarId(null);
     setFormularioAbierto(true);
 
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       formCardRef.current?.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
-    }, 50);
+    });
   }
 
   function cerrarFormulario() {
@@ -99,13 +113,12 @@ export function ServiciosSection() {
     }
 
     cerrarFormulario();
-    setMensajeExito(mensaje);
+    mostrarAviso('success', mensaje);
   }
 
   async function handleAlternarActivo(servicio: ServicioItem) {
     setAccionEnCursoId(servicio.id);
-    setMensajeExito(null);
-    setErrorCarga(null);
+    setAviso(null);
 
     const nuevoEstado = !servicio.activo;
     const resultado = await actualizarServicioApi(
@@ -117,7 +130,7 @@ export function ServiciosSection() {
     setAccionEnCursoId(null);
 
     if (!resultado.ok) {
-      setErrorCarga(resultado.error);
+      mostrarAviso('error', resultado.error);
       return;
     }
 
@@ -126,7 +139,8 @@ export function ServiciosSection() {
         item.id === resultado.data.id ? resultado.data : item,
       ),
     );
-    setMensajeExito(
+    mostrarAviso(
+      'success',
       nuevoEstado
         ? `Servicio "${resultado.data.nombre}" reactivado.`
         : `Servicio "${resultado.data.nombre}" pausado (no se ofrecerá en reservas nuevas).`,
@@ -135,14 +149,13 @@ export function ServiciosSection() {
 
   async function handleConfirmarEliminar(servicio: ServicioItem) {
     setAccionEnCursoId(servicio.id);
-    setMensajeExito(null);
-    setErrorCarga(null);
+    setAviso(null);
 
     const resultado = await eliminarServicioApi(servicio.id);
     setAccionEnCursoId(null);
 
     if (!resultado.ok) {
-      setErrorCarga(resultado.error);
+      mostrarAviso('error', resultado.error);
       return;
     }
 
@@ -151,7 +164,7 @@ export function ServiciosSection() {
     if (editandoServicio?.id === servicio.id) {
       cerrarFormulario();
     }
-    setMensajeExito(`Servicio "${servicio.nombre}" eliminado del catálogo.`);
+    mostrarAviso('success', `Servicio "${servicio.nombre}" eliminado del catálogo.`);
   }
 
   const totalActivos = servicios.filter((s) => s.activo).length;
@@ -204,38 +217,25 @@ export function ServiciosSection() {
         )}
       </div>
 
-      {mensajeExito && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
-          style={{
-            backgroundColor: 'var(--status-success-bg)',
-            borderColor: 'var(--status-success-border)',
-            color: 'var(--status-success-text)',
-          }}
-        >
-          <span>{mensajeExito}</span>
+      <StatusNotice
+        variant={aviso?.variant ?? 'success'}
+        message={aviso?.message ?? null}
+        triggerKey={aviso?.seq}
+        onClose={() => setAviso(null)}
+      />
+
+      {errorCargaInicial && (
+        <div role="alert" className="ui-alert-error">
+          <p className="font-semibold">No se pudieron cargar los servicios</p>
+          <p className="mt-1">{errorCargaInicial}</p>
           <button
             type="button"
-            onClick={() => setMensajeExito(null)}
-            className="cursor-pointer text-xs font-semibold underline underline-offset-2"
+            onClick={() => void cargarServicios()}
+            className="mt-3 cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--status-error-border)' }}
           >
-            Cerrar
+            Reintentar
           </button>
-        </div>
-      )}
-
-      {errorCarga && (
-        <div
-          role="alert"
-          className="rounded-xl border px-4 py-3 text-sm"
-          style={{
-            backgroundColor: 'var(--status-error-bg)',
-            borderColor: 'var(--status-error-border)',
-            color: 'var(--status-error-text)',
-          }}
-        >
-          {errorCarga}
         </div>
       )}
 
@@ -264,7 +264,7 @@ export function ServiciosSection() {
             Cargando servicios...
           </p>
         </div>
-      ) : servicios.length === 0 ? (
+      ) : errorCargaInicial ? null : servicios.length === 0 ? (
         <div
           className="rounded-2xl border p-8 text-center"
           style={{

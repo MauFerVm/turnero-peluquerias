@@ -91,6 +91,13 @@ function HorariosAdminSection() {
     );
   }, [datosServidor, mapaDias]);
 
+  function handleSeleccionarPestana(nuevaPestana: PestanaHorarios) {
+    setErrorEnvio(null);
+    setMensajeExito(null);
+    setAvisoRecorte(null);
+    setPestana(nuevaPestana);
+  }
+
   function handleDescartarCambios() {
     if (!datosServidor) return;
     hidratarDesdeItems(datosServidor.franjas, true);
@@ -192,7 +199,7 @@ function HorariosAdminSection() {
         <HorariosTabs
           peluqueros={datosServidor.peluqueros_activos}
           activa={peluqueroSeleccionado ? peluqueroSeleccionado.id : PESTANA_LOCAL}
-          onSeleccionar={setPestana}
+          onSeleccionar={handleSeleccionarPestana}
         />
       )}
 

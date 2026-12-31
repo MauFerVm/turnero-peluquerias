@@ -351,7 +351,10 @@ export function TurnoAutogestionPage({
                 tokenActual={token}
                 turno={vista.datos.turno}
                 horariosNegocio={horariosNegocio}
-                onCerrar={() => setPanelReprogramarAbierto(false)}
+                onCerrar={() => {
+                  limpiarAviso();
+                  setPanelReprogramarAbierto(false);
+                }}
                 onMostrarAviso={mostrarAviso}
                 onLimpiarAviso={limpiarAviso}
                 onReprogramadoExitoso={handleReprogramadoExitoso}

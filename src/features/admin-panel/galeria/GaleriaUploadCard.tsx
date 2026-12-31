@@ -20,6 +20,7 @@ export interface GaleriaUploadCardProps {
     max_fotos_galeria: number;
   }) => void;
   onError: (mensaje: string) => void;
+  onLimpiarAviso?: () => void;
 }
 
 export function GaleriaUploadCard({
@@ -27,6 +28,7 @@ export function GaleriaUploadCard({
   maxFotosGaleria,
   onImagenSubida,
   onError,
+  onLimpiarAviso,
 }: GaleriaUploadCardProps) {
   const inputFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -102,6 +104,7 @@ export function GaleriaUploadCard({
   }, [comprimida]);
 
   function limpiarSeleccion() {
+    onLimpiarAviso?.();
     setArchivoOrigen(null);
     setComprimida(null);
     setDescripcion('');
@@ -113,6 +116,7 @@ export function GaleriaUploadCard({
   function handleSeleccionarArchivo(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
     if (!file) return;
+    onLimpiarAviso?.();
     setArchivoOrigen(file);
   }
 
@@ -122,6 +126,7 @@ export function GaleriaUploadCard({
       return;
     }
 
+    onLimpiarAviso?.();
     setSubiendo(true);
     const res = await subirImagenGaleriaApi({
       archivo: comprimida.archivo,

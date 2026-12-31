@@ -40,6 +40,7 @@ export function HorariosPeluqueroPanel({
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [mensajeInfo, setMensajeInfo] = useState<string | null>(null);
   const [avisoTriggerSeq, setAvisoTriggerSeq] = useState(0);
 
   const franjasLocal = useMemo(() => datos?.franjas_local ?? [], [datos]);
@@ -55,6 +56,7 @@ export function HorariosPeluqueroPanel({
     alEditar: () => {
       if (errorEnvio) setErrorEnvio(null);
       if (mensajeExito) setMensajeExito(null);
+      if (mensajeInfo) setMensajeInfo(null);
     },
     validarExtra: validarContencion,
   });
@@ -101,8 +103,9 @@ export function HorariosPeluqueroPanel({
   function handleCopiarDelLocal() {
     if (!datos) return;
     setErrorEnvio(null);
+    setMensajeExito(null);
     hidratarDesdeItems(datos.franjas_local);
-    setMensajeExito(
+    setMensajeInfo(
       'Se copió el horario del local. Presioná "Guardar horarios" para confirmar.',
     );
     setAvisoTriggerSeq((seq) => seq + 1);
@@ -113,12 +116,14 @@ export function HorariosPeluqueroPanel({
     hidratarDesdeItems(datos.franjas, true);
     setErrorEnvio(null);
     setMensajeExito(null);
+    setMensajeInfo(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorEnvio(null);
     setMensajeExito(null);
+    setMensajeInfo(null);
     setAvisoTriggerSeq((seq) => seq + 1);
 
     if (draft.primerConflicto) {
@@ -231,13 +236,14 @@ export function HorariosPeluqueroPanel({
         </div>
 
         <StatusNotice
-          variant={mensajeError ? 'error' : 'success'}
-          message={mensajeError ?? mensajeExito}
+          variant={mensajeError ? 'error' : mensajeInfo ? 'info' : 'success'}
+          message={mensajeError ?? mensajeInfo ?? mensajeExito}
           triggerKey={avisoTriggerSeq}
           className="mt-4"
           onClose={() => {
             if (errorEnvio) setErrorEnvio(null);
             if (mensajeExito) setMensajeExito(null);
+            if (mensajeInfo) setMensajeInfo(null);
           }}
         />
       </div>

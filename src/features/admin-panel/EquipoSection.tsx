@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UsuarioAutenticadoPublico } from '../../../shared/schemas/auth';
 import type { MiembroEquipoItem } from '../../../shared/schemas/equipo';
 import type { ServicioItem } from '../../../shared/schemas/servicios';
+import {
+  StatusNotice,
+  type StatusNoticeVariant,
+} from '../../components/StatusNotice';
 import { EquipoFormCard } from './equipo/EquipoFormCard';
 import {
   actualizarMiembroEquipoApi,
@@ -22,8 +26,14 @@ export function EquipoSection({
   const [miembros, setMiembros] = useState<MiembroEquipoItem[]>([]);
   const [serviciosCatalogo, setServiciosCatalogo] = useState<ServicioItem[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [errorCargaInicial, setErrorCargaInicial] = useState<string | null>(
+    null,
+  );
+  const [aviso, setAviso] = useState<{
+    variant: StatusNoticeVariant;
+    message: string;
+    seq: number;
+  } | null>(null);
 
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   const [editandoMiembro, setEditandoMiembro] =
@@ -48,10 +58,14 @@ export function EquipoSection({
     return map;
   }, [serviciosCatalogo]);
 
+  function mostrarAviso(variant: StatusNoticeVariant, message: string) {
+    setAviso((prev) => ({ variant, message, seq: (prev?.seq ?? 0) + 1 }));
+  }
+
   const cargarEquipo = useCallback(async (signal?: AbortSignal) => {
     try {
       setCargando(true);
-      setErrorCarga(null);
+      setErrorCargaInicial(null);
       const data = await obtenerEquipoYCatalogoApi(signal);
       setMiembros(data.miembros);
       setServiciosCatalogo(data.servicios_catalogo);
@@ -59,7 +73,7 @@ export function EquipoSection({
       if (signal?.aborted) {
         return;
       }
-      setErrorCarga(
+      setErrorCargaInicial(
         err instanceof Error
           ? err.message
           : 'No se pudo cargar el listado del equipo.',
@@ -82,7 +96,7 @@ export function EquipoSection({
   function abrirCrearPeluquero() {
     setEditandoMiembro(null);
     setFormMountSeq((prev) => prev + 1);
-    setMensajeExito(null);
+    setAviso(null);
     setEditandoServiciosMiembroId(null);
     setConfirmandoEliminarId(null);
     setFormularioAbierto(true);
@@ -91,14 +105,14 @@ export function EquipoSection({
   function abrirEditarMiembro(miembro: MiembroEquipoItem) {
     setEditandoMiembro(miembro);
     setFormMountSeq((prev) => prev + 1);
-    setMensajeExito(null);
+    setAviso(null);
     setEditandoServiciosMiembroId(null);
     setConfirmandoEliminarId(null);
     setFormularioAbierto(true);
 
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 50);
+    });
   }
 
   function cerrarFormulario() {
@@ -130,14 +144,13 @@ export function EquipoSection({
     }
 
     cerrarFormulario();
-    setMensajeExito(mensaje);
+    mostrarAviso('success', mensaje);
   }
 
   function handleAbrirEspecialidades(miembro: MiembroEquipoItem) {
     setEditandoServiciosMiembroId(miembro.id);
     setConfirmandoEliminarId(null);
-    setMensajeExito(null);
-    setErrorCarga(null);
+    setAviso(null);
   }
 
   function handleEspecialidadesGuardadas(actualizado: MiembroEquipoItem) {
@@ -145,16 +158,15 @@ export function EquipoSection({
       prev.map((m) => (m.id === actualizado.id ? actualizado : m)),
     );
     setEditandoServiciosMiembroId(null);
-    setErrorCarga(null);
-    setMensajeExito(
+    mostrarAviso(
+      'success',
       `Especialidades de ${actualizado.nombre} ${actualizado.apellido} actualizadas.`,
     );
   }
 
   async function handleAlternarActivo(miembro: MiembroEquipoItem) {
     setAccionEnCursoId(miembro.id);
-    setErrorCarga(null);
-    setMensajeExito(null);
+    setAviso(null);
 
     const nuevoEstado = !miembro.activo;
     const resultado = await actualizarMiembroEquipoApi(
@@ -166,14 +178,15 @@ export function EquipoSection({
     setAccionEnCursoId(null);
 
     if (!resultado.ok) {
-      setErrorCarga(resultado.error);
+      mostrarAviso('error', resultado.error);
       return;
     }
 
     setMiembros((prev) =>
       prev.map((m) => (m.id === resultado.data.id ? resultado.data : m)),
     );
-    setMensajeExito(
+    mostrarAviso(
+      'success',
       nuevoEstado
         ? `${resultado.data.nombre} ${resultado.data.apellido} fue reactivado.`
         : `${resultado.data.nombre} ${resultado.data.apellido} fue desactivado (no podrá iniciar sesión ni recibir reservas nuevas).`,
@@ -182,14 +195,13 @@ export function EquipoSection({
 
   async function handleConfirmarEliminar(miembro: MiembroEquipoItem) {
     setAccionEnCursoId(miembro.id);
-    setErrorCarga(null);
-    setMensajeExito(null);
+    setAviso(null);
 
     const resultado = await eliminarMiembroEquipoApi(miembro.id);
     setAccionEnCursoId(null);
 
     if (!resultado.ok) {
-      setErrorCarga(resultado.error);
+      mostrarAviso('error', resultado.error);
       return;
     }
 
@@ -201,7 +213,8 @@ export function EquipoSection({
     if (editandoServiciosMiembroId === miembro.id) {
       setEditandoServiciosMiembroId(null);
     }
-    setMensajeExito(
+    mostrarAviso(
+      'success',
       `Integrante "${miembro.nombre} ${miembro.apellido}" eliminado del equipo.`,
     );
   }
@@ -257,38 +270,25 @@ export function EquipoSection({
         )}
       </div>
 
-      {mensajeExito && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
-          style={{
-            backgroundColor: 'var(--status-success-bg)',
-            borderColor: 'var(--status-success-border)',
-            color: 'var(--status-success-text)',
-          }}
-        >
-          <span>{mensajeExito}</span>
+      <StatusNotice
+        variant={aviso?.variant ?? 'success'}
+        message={aviso?.message ?? null}
+        triggerKey={aviso?.seq}
+        onClose={() => setAviso(null)}
+      />
+
+      {errorCargaInicial && (
+        <div role="alert" className="ui-alert-error">
+          <p className="font-semibold">No se pudo cargar el equipo</p>
+          <p className="mt-1">{errorCargaInicial}</p>
           <button
             type="button"
-            onClick={() => setMensajeExito(null)}
-            className="cursor-pointer text-xs font-semibold underline underline-offset-2"
+            onClick={() => void cargarEquipo()}
+            className="mt-3 cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ borderColor: 'var(--status-error-border)' }}
           >
-            Cerrar
+            Reintentar
           </button>
-        </div>
-      )}
-
-      {errorCarga && (
-        <div
-          role="alert"
-          className="rounded-xl border px-4 py-3 text-sm"
-          style={{
-            backgroundColor: 'var(--status-error-bg)',
-            borderColor: 'var(--status-error-border)',
-            color: 'var(--status-error-text)',
-          }}
-        >
-          {errorCarga}
         </div>
       )}
 
@@ -318,7 +318,7 @@ export function EquipoSection({
             Cargando equipo...
           </p>
         </div>
-      ) : (
+      ) : errorCargaInicial ? null : (
         <div className="space-y-3">
           {miembros.map((miembro) => (
             <MiembroEquipoCard
@@ -336,10 +336,8 @@ export function EquipoSection({
               onAbrirEspecialidades={handleAbrirEspecialidades}
               onCerrarEspecialidades={() => setEditandoServiciosMiembroId(null)}
               onEspecialidadesGuardadas={handleEspecialidadesGuardadas}
-              onErrorOperacion={(msg) => {
-                setMensajeExito(null);
-                setErrorCarga(msg);
-              }}
+              onLimpiarAvisos={() => setAviso(null)}
+              onErrorOperacion={(msg) => mostrarAviso('error', msg)}
               onAlternarActivo={(m) => void handleAlternarActivo(m)}
               onCambiarConfirmacionEliminar={setConfirmandoEliminarId}
               onConfirmarEliminar={(m) => void handleConfirmarEliminar(m)}

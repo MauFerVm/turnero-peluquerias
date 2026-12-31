@@ -272,7 +272,6 @@ export function usePublicBookingWizard(params: {
           `${res.error} Actualizamos los horarios libres de la fecha; tus datos personales quedaron guardados.`,
           'Horario recién ocupado',
         );
-        scrollAlTopeSuave();
         return;
       }
 
@@ -341,7 +340,10 @@ export function usePublicBookingWizard(params: {
       setPreferenciaProfesional('cualquiera');
       setSlotSeleccionado(null);
     },
-    reintentarSlots: () => setRefreshTick((prev) => prev + 1),
+    reintentarSlots: () => {
+      limpiarAviso();
+      setRefreshTick((prev) => prev + 1);
+    },
     confirmarReserva,
     reiniciarNuevaReserva,
   };

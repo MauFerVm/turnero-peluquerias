@@ -3,7 +3,6 @@ import {
   actualizarNegocioSchema,
   type NegocioConfigAdminItem,
 } from '../../../../shared/schemas/negocio';
-import { StatusNotice } from '../../../components/StatusNotice';
 import { actualizarNegocioAdminApi } from './negocioApi';
 
 const MARGENES_RAPIDOS_HORAS = [0, 1, 2, 4, 12, 24] as const;
@@ -68,20 +67,20 @@ function obtenerUrlHttpValida(raw: string): string | null {
 export interface NegocioFormCardProps {
   negocio: NegocioConfigAdminItem;
   onGuardado: (negocioActualizado: NegocioConfigAdminItem) => void;
-  onCambioCampo: () => void;
+  onError: (mensaje: string) => void;
+  onLimpiarAvisos: () => void;
 }
 
 export function NegocioFormCard({
   negocio,
   onGuardado,
-  onCambioCampo,
+  onError,
+  onLimpiarAvisos,
 }: NegocioFormCardProps) {
   const [draft, setDraft] = useState<NegocioFormDraft>(() =>
     crearDraftDesdeNegocio(negocio),
   );
   const [guardando, setGuardando] = useState(false);
-  const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
-  const [errorSeq, setErrorSeq] = useState(0);
 
   const direccionLimpia = draft.direccion.trim();
   const urlMapsValida = obtenerUrlHttpValida(draft.urlGoogleMaps);
@@ -92,8 +91,7 @@ export function NegocioFormCard({
     valor: NegocioFormDraft[K],
   ) {
     setDraft((prev) => ({ ...prev, [campo]: valor }));
-    if (errorFormulario) setErrorFormulario(null);
-    onCambioCampo();
+    onLimpiarAvisos();
   }
 
   function handleGenerarUrlDesdeDireccion() {
@@ -106,14 +104,12 @@ export function NegocioFormCard({
 
   function handleRestablecer() {
     setDraft(crearDraftDesdeNegocio(negocio));
-    if (errorFormulario) setErrorFormulario(null);
-    onCambioCampo();
+    onLimpiarAvisos();
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setErrorFormulario(null);
-    onCambioCampo();
+    onLimpiarAvisos();
 
     const margenNumero =
       draft.margenTexto.trim() === '' ? Number.NaN : Number(draft.margenTexto);
@@ -131,10 +127,9 @@ export function NegocioFormCard({
     });
 
     if (!validacion.success) {
-      setErrorFormulario(
+      onError(
         validacion.error.issues[0]?.message ?? 'Revisá los datos ingresados.',
       );
-      setErrorSeq((s) => s + 1);
       return;
     }
 
@@ -143,8 +138,7 @@ export function NegocioFormCard({
     setGuardando(false);
 
     if (!resultado.ok) {
-      setErrorFormulario(resultado.error);
-      setErrorSeq((s) => s + 1);
+      onError(resultado.error);
       return;
     }
 
@@ -157,12 +151,6 @@ export function NegocioFormCard({
       className="ui-card space-y-6 p-5 shadow-sm sm:p-6"
       noValidate
     >
-      <StatusNotice
-        variant="error"
-        message={errorFormulario}
-        triggerKey={errorSeq}
-        onClose={() => setErrorFormulario(null)}
-      />
 
       {/* Presentación en la portada pública */}
       <div className="space-y-4">

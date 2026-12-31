@@ -14,6 +14,7 @@ interface AvisoGaleria {
   variant: 'error' | 'success';
   title?: string;
   message: string;
+  seq: number;
 }
 
 export function GaleriaSection() {
@@ -27,30 +28,45 @@ export function GaleriaSection() {
   );
   const [aviso, setAviso] = useState<AvisoGaleria | null>(null);
 
-  const cargarGaleria = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setCargando(true);
-      const data = await fetchGaleriaAdmin(signal);
-      if (signal?.aborted) return;
-      setImagenes(data.imagenes);
-      setTotalActivas(data.total_activas);
-      setMaxFotosGaleria(data.max_fotos_galeria);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setAviso({
-        variant: 'error',
-        title: 'No se pudo cargar la galería',
-        message:
+  const dispararAviso = useCallback(
+    (variant: 'error' | 'success', message: string, title?: string) => {
+      setAviso((prev) => ({
+        variant,
+        title,
+        message,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [],
+  );
+
+  const cargarGaleria = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        setCargando(true);
+        setAviso(null);
+        const data = await fetchGaleriaAdmin(signal);
+        if (signal?.aborted) return;
+        setImagenes(data.imagenes);
+        setTotalActivas(data.total_activas);
+        setMaxFotosGaleria(data.max_fotos_galeria);
+      } catch (err) {
+        if (signal?.aborted) return;
+        dispararAviso(
+          'error',
           err instanceof Error
             ? err.message
             : 'Ocurrió un error al consultar las imágenes del local.',
-      });
-    } finally {
-      if (!signal?.aborted) {
-        setCargando(false);
+          'No se pudo cargar la galería',
+        );
+      } finally {
+        if (!signal?.aborted) {
+          setCargando(false);
+        }
       }
-    }
-  }, []);
+    },
+    [dispararAviso],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,12 +74,15 @@ export function GaleriaSection() {
     return () => controller.abort();
   }, [cargarGaleria]);
 
-  const handleErrorSubida = useCallback((mensaje: string) => {
-    setAviso({
-      variant: 'error',
-      title: 'No se pudo subir la foto',
-      message: mensaje,
-    });
+  const handleErrorSubida = useCallback(
+    (mensaje: string) => {
+      dispararAviso('error', mensaje, 'No se pudo subir la foto');
+    },
+    [dispararAviso],
+  );
+
+  const handleLimpiarAviso = useCallback(() => {
+    setAviso(null);
   }, []);
 
   function handleImagenSubida(res: {
@@ -74,10 +93,10 @@ export function GaleriaSection() {
     setImagenes((prev) => [...prev, res.imagen]);
     setTotalActivas(res.total_activas);
     setMaxFotosGaleria(res.max_fotos_galeria);
-    setAviso({
-      variant: 'success',
-      message: `Foto subida correctamente (${res.total_activas} / ${res.max_fotos_galeria} utilizadas).`,
-    });
+    dispararAviso(
+      'success',
+      `Foto subida correctamente (${res.total_activas} / ${res.max_fotos_galeria} utilizadas).`,
+    );
   }
 
   async function handleMoverImagen(indiceActual: number, direccion: -1 | 1) {
@@ -104,19 +123,12 @@ export function GaleriaSection() {
     setReordenando(false);
 
     if (!res.ok) {
-      setAviso({
-        variant: 'error',
-        title: 'No se pudo reordenar la galería',
-        message: res.error,
-      });
+      dispararAviso('error', res.error, 'No se pudo reordenar la galería');
       return;
     }
 
     setImagenes(res.data);
-    setAviso({
-      variant: 'success',
-      message: 'Orden de la galería actualizado.',
-    });
+    dispararAviso('success', 'Orden de la galería actualizado.');
   }
 
   async function handleGuardarDescripcion(
@@ -130,23 +142,19 @@ export function GaleriaSection() {
     setProcesandoImagenId(null);
 
     if (!res.ok) {
-      setAviso({
-        variant: 'error',
-        title: 'No se pudo guardar la descripción',
-        message: res.error,
-      });
+      dispararAviso('error', res.error, 'No se pudo guardar la descripción');
       return false;
     }
 
     setImagenes((prev) =>
       prev.map((img) => (img.id === imagenId ? res.data : img)),
     );
-    setAviso({
-      variant: 'success',
-      message: nuevaDescripcion
+    dispararAviso(
+      'success',
+      nuevaDescripcion
         ? 'Descripción actualizada.'
         : 'Descripción eliminada de la foto.',
-    });
+    );
     return true;
   }
 
@@ -158,21 +166,17 @@ export function GaleriaSection() {
     setProcesandoImagenId(null);
 
     if (!res.ok) {
-      setAviso({
-        variant: 'error',
-        title: 'No se pudo eliminar la foto',
-        message: res.error,
-      });
+      dispararAviso('error', res.error, 'No se pudo eliminar la foto');
       return false;
     }
 
     setImagenes((prev) => prev.filter((img) => img.id !== imagenId));
     setTotalActivas(res.data.total_activas);
     setMaxFotosGaleria(res.data.max_fotos_galeria);
-    setAviso({
-      variant: 'success',
-      message: `Foto eliminada (${res.data.total_activas} / ${res.data.max_fotos_galeria} utilizadas).`,
-    });
+    dispararAviso(
+      'success',
+      `Foto eliminada (${res.data.total_activas} / ${res.data.max_fotos_galeria} utilizadas).`,
+    );
     return true;
   }
 
@@ -184,7 +188,8 @@ export function GaleriaSection() {
         variant={aviso?.variant ?? 'error'}
         title={aviso?.title}
         message={aviso?.message ?? null}
-        onClose={() => setAviso(null)}
+        triggerKey={aviso?.seq}
+        onClose={handleLimpiarAviso}
       />
 
       <GaleriaUploadCard
@@ -192,6 +197,7 @@ export function GaleriaSection() {
         maxFotosGaleria={maxFotosGaleria}
         onImagenSubida={handleImagenSubida}
         onError={handleErrorSubida}
+        onLimpiarAviso={handleLimpiarAviso}
       />
 
       {cargando ? (

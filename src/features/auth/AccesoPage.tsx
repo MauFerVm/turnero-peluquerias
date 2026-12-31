@@ -3,6 +3,7 @@ import {
   loginRequestSchema,
   type UsuarioAutenticadoPublico,
 } from '../../../shared/schemas/auth';
+import { StatusNotice } from '../../components/StatusNotice';
 import { TurnstileWidget } from '../../components/TurnstileWidget';
 import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate } from '../../lib/router';
@@ -30,6 +31,12 @@ export function AccesoPage() {
 
   const [enviando, setEnviando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
+  const [errorSeq, setErrorSeq] = useState(0);
+
+  function mostrarError(mensaje: string) {
+    setErrorForm(mensaje);
+    setErrorSeq((prev) => prev + 1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,7 +87,7 @@ export function AccesoPage() {
     });
 
     if (!validacion.success) {
-      setErrorForm(
+      mostrarError(
         validacion.error.issues[0]?.message ?? 'Revisá los datos ingresados.',
       );
       return;
@@ -101,7 +108,7 @@ export function AccesoPage() {
       const data = (await response.json()) as AuthLoginResponse;
 
       if (!response.ok || !data.ok || !data.usuario) {
-        setErrorForm(data.error ?? 'No se pudo iniciar sesión.');
+        mostrarError(data.error ?? 'No se pudo iniciar sesión.');
         // Los tokens de Turnstile son de un solo uso; regeneramos ante cualquier fallo.
         setTurnstileResetCounter((prev) => prev + 1);
         return;
@@ -110,7 +117,7 @@ export function AccesoPage() {
       setContrasena('');
       navigate('/panel', { replace: true });
     } catch {
-      setErrorForm('No se pudo conectar con el servidor. Intentá nuevamente.');
+      mostrarError('No se pudo conectar con el servidor. Intentá nuevamente.');
       setTurnstileResetCounter((prev) => prev + 1);
     } finally {
       setEnviando(false);
@@ -156,26 +163,15 @@ export function AccesoPage() {
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
-              {errorForm && (
-                <div
-                  role="alert"
-                  className="rounded-xl border px-4 py-3 text-sm"
-                  style={{
-                    backgroundColor: 'var(--status-error-bg)',
-                    borderColor: 'var(--status-error-border)',
-                    color: 'var(--status-error-text)',
-                  }}
-                >
-                  {errorForm}
-                </div>
-              )}
+              <StatusNotice
+                variant="error"
+                message={errorForm}
+                triggerKey={errorSeq}
+                onClose={() => setErrorForm(null)}
+              />
 
               <div>
-                <label
-                  htmlFor="acceso-correo"
-                  className="block text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--color-brand-text-muted)' }}
-                >
+                <label htmlFor="acceso-correo" className="ui-label">
                   Correo electrónico
                 </label>
                 <input
@@ -186,26 +182,19 @@ export function AccesoPage() {
                   autoComplete="email"
                   required
                   value={correo}
-                  onChange={(e) => setCorreo(e.target.value)}
+                  onChange={(e) => {
+                    if (errorForm) setErrorForm(null);
+                    setCorreo(e.target.value);
+                  }}
                   disabled={enviando}
                   placeholder="nombre@tupeluqueria.com.ar"
-                  className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-                  style={{
-                    backgroundColor: 'var(--color-brand-surface)',
-                    borderColor: 'var(--color-brand-border)',
-                    color: 'var(--color-brand-text)',
-                    ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-                  }}
+                  className="ui-input mt-1.5"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="acceso-contrasena"
-                    className="block text-xs font-semibold uppercase tracking-wide"
-                    style={{ color: 'var(--color-brand-text-muted)' }}
-                  >
+                  <label htmlFor="acceso-contrasena" className="ui-label">
                     Contraseña
                   </label>
                   <button
@@ -224,16 +213,13 @@ export function AccesoPage() {
                   autoComplete="current-password"
                   required
                   value={contrasena}
-                  onChange={(e) => setContrasena(e.target.value)}
+                  onChange={(e) => {
+                    if (errorForm) setErrorForm(null);
+                    setContrasena(e.target.value);
+                  }}
                   disabled={enviando}
                   placeholder="••••••••"
-                  className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
-                  style={{
-                    backgroundColor: 'var(--color-brand-surface)',
-                    borderColor: 'var(--color-brand-border)',
-                    color: 'var(--color-brand-text)',
-                    ['--tw-ring-color' as string]: 'var(--color-brand-accent)',
-                  }}
+                  className="ui-input mt-1.5"
                 />
               </div>
 

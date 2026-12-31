@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { NegocioConfigAdminItem } from '../../../shared/schemas/negocio';
-import { StatusNotice } from '../../components/StatusNotice';
+import {
+  StatusNotice,
+  type StatusNoticeVariant,
+} from '../../components/StatusNotice';
 import { NegocioFormCard } from './negocio/NegocioFormCard';
 import { obtenerNegocioAdminApi } from './negocio/negocioApi';
 
@@ -9,8 +12,15 @@ export function DatosNegocioSection() {
   const [syncSeq, setSyncSeq] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
-  const [avisoSeq, setAvisoSeq] = useState(0);
+  const [aviso, setAviso] = useState<{
+    variant: StatusNoticeVariant;
+    message: string;
+    seq: number;
+  } | null>(null);
+
+  function mostrarAviso(variant: StatusNoticeVariant, message: string) {
+    setAviso((prev) => ({ variant, message, seq: (prev?.seq ?? 0) + 1 }));
+  }
 
   const cargarNegocio = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -38,8 +48,7 @@ export function DatosNegocioSection() {
   function handleNegocioGuardado(actualizado: NegocioConfigAdminItem) {
     setNegocioBase(actualizado);
     setSyncSeq((prev) => prev + 1);
-    setMensajeExito('Datos del local guardados correctamente.');
-    setAvisoSeq((prev) => prev + 1);
+    mostrarAviso('success', 'Datos del local guardados correctamente.');
   }
 
   if (cargando) {
@@ -107,11 +116,11 @@ export function DatosNegocioSection() {
         </div>
 
         <StatusNotice
-          variant="success"
-          message={mensajeExito}
-          triggerKey={avisoSeq}
+          variant={aviso?.variant ?? 'success'}
+          message={aviso?.message ?? null}
+          triggerKey={aviso?.seq}
           className="mt-4"
-          onClose={() => setMensajeExito(null)}
+          onClose={() => setAviso(null)}
         />
       </div>
 
@@ -119,7 +128,8 @@ export function DatosNegocioSection() {
         key={`negocio-form-${syncSeq}`}
         negocio={negocioBase}
         onGuardado={handleNegocioGuardado}
-        onCambioCampo={() => setMensajeExito(null)}
+        onError={(msg) => mostrarAviso('error', msg)}
+        onLimpiarAvisos={() => setAviso(null)}
       />
     </div>
   );

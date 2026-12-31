@@ -9,6 +9,7 @@ import {
   crearServicioSchema,
   type ServicioItem,
 } from '../../../../shared/schemas/servicios';
+import { StatusNotice } from '../../../components/StatusNotice';
 import { actualizarServicioApi, crearServicioApi } from './serviciosApi';
 
 const DURACIONES_RAPIDAS = [15, 30, 45, 60, 90, 120] as const;
@@ -50,6 +51,12 @@ export function ServicioFormCard({
 
   const [guardando, setGuardando] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
+  const [errorSeq, setErrorSeq] = useState(0);
+
+  function mostrarErrorFormulario(mensaje: string) {
+    setErrorFormulario(mensaje);
+    setErrorSeq((prev) => prev + 1);
+  }
 
   async function handleGuardarServicio(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,7 +78,7 @@ export function ServicioFormCard({
       });
 
       if (!validacion.success) {
-        setErrorFormulario(
+        mostrarErrorFormulario(
           validacion.error.issues[0]?.message ??
             'Revisá los datos del servicio.',
         );
@@ -86,7 +93,7 @@ export function ServicioFormCard({
       setGuardando(false);
 
       if (!resultado.ok) {
-        setErrorFormulario(resultado.error);
+        mostrarErrorFormulario(resultado.error);
         return;
       }
 
@@ -107,7 +114,7 @@ export function ServicioFormCard({
     });
 
     if (!validacion.success) {
-      setErrorFormulario(
+      mostrarErrorFormulario(
         validacion.error.issues[0]?.message ?? 'Revisá los datos del servicio.',
       );
       return;
@@ -118,7 +125,7 @@ export function ServicioFormCard({
     setGuardando(false);
 
     if (!resultado.ok) {
-      setErrorFormulario(resultado.error);
+      mostrarErrorFormulario(resultado.error);
       return;
     }
 
@@ -164,19 +171,12 @@ export function ServicioFormCard({
         className="mt-4 space-y-4"
         noValidate
       >
-        {errorFormulario && (
-          <div
-            role="alert"
-            className="rounded-xl border px-4 py-3 text-sm"
-            style={{
-              backgroundColor: 'var(--status-error-bg)',
-              borderColor: 'var(--status-error-border)',
-              color: 'var(--status-error-text)',
-            }}
-          >
-            {errorFormulario}
-          </div>
-        )}
+        <StatusNotice
+          variant="error"
+          message={errorFormulario}
+          triggerKey={errorSeq}
+          onClose={() => setErrorFormulario(null)}
+        />
 
         <div>
           <label
@@ -192,7 +192,10 @@ export function ServicioFormCard({
             maxLength={100}
             required
             value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
+            onChange={(e) => {
+              if (errorFormulario) setErrorFormulario(null);
+              setNombre(e.target.value);
+            }}
             disabled={guardando}
             placeholder="Ej. Corte clásico, Corte + Barba, Coloración..."
             className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
@@ -213,7 +216,10 @@ export function ServicioFormCard({
             rows={2}
             maxLength={255}
             value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
+            onChange={(e) => {
+              if (errorFormulario) setErrorFormulario(null);
+              setDescripcion(e.target.value);
+            }}
             disabled={guardando}
             placeholder="Detalle opcional que verá el cliente al elegir el servicio."
             className="mt-1.5 w-full resize-none rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
@@ -239,7 +245,10 @@ export function ServicioFormCard({
               step={15}
               required
               value={duracionTexto}
-              onChange={(e) => setDuracionTexto(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setDuracionTexto(e.target.value);
+              }}
               disabled={guardando}
               className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"
               style={INPUT_BRAND_STYLE}
@@ -251,7 +260,10 @@ export function ServicioFormCard({
                   <button
                     key={min}
                     type="button"
-                    onClick={() => setDuracionTexto(String(min))}
+                    onClick={() => {
+                      if (errorFormulario) setErrorFormulario(null);
+                      setDuracionTexto(String(min));
+                    }}
                     disabled={guardando}
                     className="cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
                     style={
@@ -291,7 +303,10 @@ export function ServicioFormCard({
               step="0.01"
               required
               value={precioTexto}
-              onChange={(e) => setPrecioTexto(e.target.value)}
+              onChange={(e) => {
+                if (errorFormulario) setErrorFormulario(null);
+                setPrecioTexto(e.target.value);
+              }}
               disabled={guardando}
               placeholder="Ej. 12000"
               className="mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition focus:ring-2"

@@ -184,12 +184,15 @@ export function PublicBookingPage({
                 datosCliente={wizard.datosCliente}
                 enviando={wizard.enviandoReserva}
                 turnstileResetCounter={wizard.turnstileResetCounter}
-                onCambiarDatoCliente={(campo, valor) =>
+                onCambiarDatoCliente={(campo, valor) => {
+                  if (wizard.notice?.variant === 'error') {
+                    wizard.limpiarAviso();
+                  }
                   wizard.setDatosCliente((prev) => ({
                     ...prev,
                     [campo]: valor,
-                  }))
-                }
+                  }));
+                }}
                 onConfirmarReserva={wizard.confirmarReserva}
                 onErrorValidacion={(msg) =>
                   wizard.mostrarAviso(

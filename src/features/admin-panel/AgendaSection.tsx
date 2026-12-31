@@ -34,6 +34,7 @@ interface AvisoOperacionAgenda {
   variant: 'error' | 'success';
   title?: string;
   message: string;
+  seq: number;
 }
 
 function agruparTurnosPorDia(
@@ -115,12 +116,27 @@ export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
 
   const mostrarProfesionalEnTarjeta = esAdmin && peluqueroFiltroId === null;
 
+  function mostrarAvisoAgenda(
+    variant: 'error' | 'success',
+    message: string,
+    title?: string,
+  ) {
+    setAvisoOperacion((prev) => ({
+      variant,
+      title,
+      message,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }
+
   function handleDesplazarPeriodo(direccion: -1 | 1) {
+    setAvisoOperacion(null);
     const saltoDias = vista === 'semana' ? 7 * direccion : direccion;
     setFechaPivote((prev) => sumarDiasIso(prev, saltoDias));
   }
 
   function handleIrAHoyVistaDia() {
+    setAvisoOperacion(null);
     setVista('dia');
     setFechaPivote(hoyCordoba);
   }
@@ -135,20 +151,20 @@ export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
     setProcesandoTurnoId(null);
 
     if (!res.ok) {
-      setAvisoOperacion({
-        variant: 'error',
-        title: 'No se pudo actualizar la asistencia',
-        message: res.error,
-      });
+      mostrarAvisoAgenda(
+        'error',
+        res.error,
+        'No se pudo actualizar la asistencia',
+      );
       return false;
     }
 
-    setAvisoOperacion({
-      variant: 'success',
-      message: ausente
+    mostrarAvisoAgenda(
+      'success',
+      ausente
         ? 'Turno marcado como ausente.'
         : 'Ausencia revertida a turno confirmado.',
-    });
+    );
     setRefreshTick((prev) => prev + 1);
     return true;
   }
@@ -163,32 +179,32 @@ export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
     setProcesandoTurnoId(null);
 
     if (!res.ok) {
-      setAvisoOperacion({
-        variant: 'error',
-        title: turno.es_sin_reserva
+      mostrarAvisoAgenda(
+        'error',
+        res.error,
+        turno.es_sin_reserva
           ? 'No se pudo anular el registro'
           : 'No se pudo cancelar el turno',
-        message: res.error,
-      });
+      );
       return false;
     }
 
-    setAvisoOperacion({
-      variant: 'success',
-      message: turno.es_sin_reserva
+    mostrarAvisoAgenda(
+      'success',
+      turno.es_sin_reserva
         ? 'Carga de cliente de pasada anulada.'
         : 'Turno cancelado por el local.',
-    });
+    );
     setRefreshTick((prev) => prev + 1);
     return true;
   }
 
   function handlePasadaRegistrado(nuevoTurno: TurnoAgendaAdminItem) {
     setModalPasadaAbierto(false);
-    setAvisoOperacion({
-      variant: 'success',
-      message: `Cliente de pasada registrado: ${nuevoTurno.servicio.nombre} (${nuevoTurno.hora_inicio_cordoba}–${nuevoTurno.hora_fin_cordoba}).`,
-    });
+    mostrarAvisoAgenda(
+      'success',
+      `Cliente de pasada registrado: ${nuevoTurno.servicio.nombre} (${nuevoTurno.hora_inicio_cordoba}–${nuevoTurno.hora_fin_cordoba}).`,
+    );
     setRefreshTick((prev) => prev + 1);
   }
 
@@ -219,6 +235,7 @@ export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
           errorCarga ? 'No se pudo cargar la agenda' : avisoOperacion?.title
         }
         message={errorCarga ?? avisoOperacion?.message ?? null}
+        triggerKey={avisoOperacion?.seq}
         onClose={() => {
           setErrorCarga(null);
           setAvisoOperacion(null);
@@ -236,13 +253,31 @@ export function AgendaSection({ usuarioActual }: AgendaSectionProps) {
         peluqueroFiltroId={peluqueroFiltroId}
         totalTurnos={turnos.length}
         cargando={cargando}
-        onCambiarVista={setVista}
-        onCambiarFecha={setFechaPivote}
+        onCambiarVista={(nuevaVista) => {
+          setAvisoOperacion(null);
+          setVista(nuevaVista);
+        }}
+        onCambiarFecha={(nuevaFecha) => {
+          setAvisoOperacion(null);
+          setFechaPivote(nuevaFecha);
+        }}
         onDesplazarPeriodo={handleDesplazarPeriodo}
-        onIrAHoy={() => setFechaPivote(hoyCordoba)}
-        onCambiarPeluquero={setPeluqueroFiltroId}
-        onRefrescar={() => setRefreshTick((prev) => prev + 1)}
-        onAbrirModalPasada={() => setModalPasadaAbierto(true)}
+        onIrAHoy={() => {
+          setAvisoOperacion(null);
+          setFechaPivote(hoyCordoba);
+        }}
+        onCambiarPeluquero={(nuevoId) => {
+          setAvisoOperacion(null);
+          setPeluqueroFiltroId(nuevoId);
+        }}
+        onRefrescar={() => {
+          setAvisoOperacion(null);
+          setRefreshTick((prev) => prev + 1);
+        }}
+        onAbrirModalPasada={() => {
+          setAvisoOperacion(null);
+          setModalPasadaAbierto(true);
+        }}
         onIrAHoyVistaDia={handleIrAHoyVistaDia}
         deshabilitarPasada={!agendaData}
       />
