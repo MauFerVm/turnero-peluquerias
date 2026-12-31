@@ -1,7 +1,8 @@
-import type {
-  ActualizarNegocioInput,
-  NegocioConfigAdminItem,
-  PerfilPublicoNegocioData,
+import {
+  type ActualizarNegocioInput,
+  type NegocioConfigAdminItem,
+  normalizarPlantillaLanding,
+  type PerfilPublicoNegocioData,
 } from '../../../shared/schemas/negocio';
 import { listarGaleriaPublicaPorNegocio } from '../repositories/galeriaPublicaRepository';
 import { listarHorariosNegocioActivos } from '../repositories/horariosRepository';
@@ -96,6 +97,7 @@ export async function obtenerPerfilPublicoNegocio(
 
   return {
     negocio: {
+      plantilla_landing: normalizarPlantillaLanding(tenant.plantilla_landing),
       nombre_comercial: tenant.nombre_comercial,
       subdominio_prueba: tenant.subdominio_prueba,
       dominio_personalizado: tenant.dominio_personalizado,

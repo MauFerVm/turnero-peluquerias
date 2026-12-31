@@ -29,7 +29,7 @@ export function construirUrlWhatsappPublica(
   return `https://wa.me/549${digitos}?text=${encodeURIComponent(texto)}`;
 }
 
-function construirUrlInstagramPublica(
+export function construirUrlInstagramPublica(
   raw: string | null,
 ): { url: string; etiqueta: string } | null {
   const limpio = raw?.trim();
@@ -44,7 +44,7 @@ function construirUrlInstagramPublica(
   };
 }
 
-function construirUrlFacebookPublica(
+export function construirUrlFacebookPublica(
   raw: string | null,
 ): { url: string; etiqueta: string } | null {
   const limpio = raw?.trim();

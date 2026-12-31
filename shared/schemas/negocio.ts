@@ -41,6 +41,21 @@ export function normalizarCelularArgentina(raw: string): string {
   return digits;
 }
 
+/**
+ * Plantillas visuales de la web pública (`/` y `/reservar`). Es un dato de plataforma:
+ * solo puede cambiarse desde la base de datos (`negocios.plantilla_landing`), nunca desde
+ * `PATCH /api/admin/negocio` (por eso NO forma parte de `actualizarNegocioSchema`).
+ */
+export const PLANTILLAS_LANDING = ['clasica', 'bandas'] as const;
+export const plantillaLandingSchema = z.enum(PLANTILLAS_LANDING);
+export type PlantillaLanding = z.infer<typeof plantillaLandingSchema>;
+export const PLANTILLA_LANDING_POR_DEFECTO: PlantillaLanding = 'clasica';
+
+export function normalizarPlantillaLanding(valor: unknown): PlantillaLanding {
+  const parsed = plantillaLandingSchema.safeParse(valor);
+  return parsed.success ? parsed.data : PLANTILLA_LANDING_POR_DEFECTO;
+}
+
 function esUrlHttpValida(valor: string): boolean {
   try {
     const parsed = new URL(valor);
@@ -254,6 +269,7 @@ export interface ServicioPublicoItem {
 }
 
 export interface NegocioPublicoItem {
+  plantilla_landing: PlantillaLanding;
   nombre_comercial: string;
   subdominio_prueba: string;
   dominio_personalizado: string | null;

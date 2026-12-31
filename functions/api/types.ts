@@ -2,11 +2,13 @@ import type {
   RolUsuario,
   UsuarioAutenticadoPublico,
 } from '../../shared/schemas/auth';
+import type { PlantillaLanding } from '../../shared/schemas/negocio';
 
 export type EstadoSuscripcion = 'prueba' | 'activo' | 'moroso' | 'pausado' | 'baja';
 
 export interface NegocioTenant {
   id: string;
+  plantilla_landing: PlantillaLanding;
   nombre_comercial: string;
   subdominio_prueba: string;
   dominio_personalizado: string | null;

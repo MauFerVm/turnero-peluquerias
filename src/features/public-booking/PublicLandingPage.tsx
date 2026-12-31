@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/schemas/negocio';
 import { currentSiteConfig } from '../../config/siteConfig';
 import { navigate } from '../../lib/router';
+import { construirRutaPublica } from '../../lib/plantillaLanding';
 import { GaleriaCarousel } from './GaleriaCarousel';
 import {
   esUrlHttpSegura,
@@ -52,7 +53,7 @@ export function PublicLandingPage({
       return;
     }
     event.preventDefault();
-    navigate(RUTA_RESERVA_PUBLICA);
+    navigate(construirRutaPublica(RUTA_RESERVA_PUBLICA));
   }
 
   // Tokens adaptativos para overlay oscuro y texto claro sobre foto de portada (0 hex hardcodeados)

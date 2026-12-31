@@ -4,6 +4,7 @@ import { getSupabaseAdminClient, type SupabaseEnv } from './supabaseClient';
 
 const TENANT_SELECT_COLUMNS = [
   'id',
+  'plantilla_landing',
   'nombre_comercial',
   'subdominio_prueba',
   'dominio_personalizado',

@@ -1,5 +1,6 @@
 import { type TouchEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { FotoGaleriaPublicaItem } from '../../../shared/schemas/negocio';
+import { GaleriaLightbox } from './GaleriaLightbox';
 
 export interface GaleriaCarouselProps {
   fotos: readonly FotoGaleriaPublicaItem[];
@@ -25,13 +26,13 @@ function useColumnasVisiblesCarrusel(): number {
 }
 
 /**
- * Carrusel público multi-tarjeta + modal Lightbox:
+ * Carrusel público multi-tarjeta (plantilla «clasica») + Lightbox compartido:
  * - Muestra hasta 4 miniaturas a la vez en escritorio (`>= 1024px`) y 2 en tablet/móvil,
  *   con desplazamiento horizontal suave vía CSS (`translateX` + `transition-transform`),
  *   `object-cover` y `loading="lazy"` sin librerías externas.
  * - Si hay menos de 4 fotos (ej. 2), renderiza solo las existentes sin duplicar ni rellenar.
  * - Flechas `‹` y `›` flotando a los costados a la altura de las fotos, contador `X / total`
- *   arriba a la derecha, píldora alargada abajo a la derecha y Lightbox (`object-contain`).
+ *   arriba a la derecha y píldora alargada abajo a la derecha.
  */
 export function GaleriaCarousel({ fotos, nombreLocal }: GaleriaCarouselProps) {
   const columnasMax = useColumnasVisiblesCarrusel();
@@ -62,38 +63,6 @@ export function GaleriaCarousel({ fotos, nombreLocal }: GaleriaCarouselProps) {
     });
   }, [maxInicio]);
 
-  const lightboxAnterior = useCallback(() => {
-    if (total <= 1) return;
-    setIndiceLightbox((prev) =>
-      prev === null ? null : (prev - 1 + total) % total,
-    );
-  }, [total]);
-
-  const lightboxSiguiente = useCallback(() => {
-    if (total <= 1) return;
-    setIndiceLightbox((prev) => (prev === null ? null : (prev + 1) % total));
-  }, [total]);
-
-  useEffect(() => {
-    if (indiceLightbox === null) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setIndiceLightbox(null);
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        lightboxAnterior();
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        lightboxSiguiente();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [indiceLightbox, lightboxAnterior, lightboxSiguiente]);
-
   if (total === 0) {
     return null;
   }
@@ -102,31 +71,19 @@ export function GaleriaCarousel({ fotos, nombreLocal }: GaleriaCarouselProps) {
   const anchoTarjetaPct = 100 / columnasMax;
   const desplazamientoPct = inicioSeguro * anchoTarjetaPct;
 
-  const fotoLightbox =
-    indiceLightbox !== null ? (fotos[indiceLightbox] ?? null) : null;
-  const descripcionLightbox = fotoLightbox?.descripcion?.trim() || null;
-
   function handleTouchStart(event: TouchEvent<HTMLElement>) {
     touchStartXRef.current = event.touches[0]?.clientX ?? null;
   }
 
-  function handleTouchEnd(
-    event: TouchEvent<HTMLElement>,
-    modo: 'carrusel' | 'lightbox',
-  ) {
+  function handleTouchEnd(event: TouchEvent<HTMLElement>) {
     if (touchStartXRef.current === null) return;
     const endX = event.changedTouches[0]?.clientX ?? touchStartXRef.current;
     const deltaX = endX - touchStartXRef.current;
     touchStartXRef.current = null;
 
-    if (Math.abs(deltaX) >= 40) {
-      if (modo === 'lightbox') {
-        if (deltaX > 0) lightboxAnterior();
-        else lightboxSiguiente();
-      } else if (hayDesplazamiento) {
-        if (deltaX > 0) desplazarCarruselAnterior();
-        else desplazarCarruselSiguiente();
-      }
+    if (Math.abs(deltaX) >= 40 && hayDesplazamiento) {
+      if (deltaX > 0) desplazarCarruselAnterior();
+      else desplazarCarruselSiguiente();
     }
   }
 
@@ -158,7 +115,7 @@ export function GaleriaCarousel({ fotos, nombreLocal }: GaleriaCarouselProps) {
         <div
           className="relative"
           onTouchStart={handleTouchStart}
-          onTouchEnd={(e) => handleTouchEnd(e, 'carrusel')}
+          onTouchEnd={handleTouchEnd}
         >
           <div className="-mx-1.5 overflow-hidden">
             <div
@@ -272,91 +229,12 @@ export function GaleriaCarousel({ fotos, nombreLocal }: GaleriaCarouselProps) {
         </div>
       </section>
 
-      {fotoLightbox && indiceLightbox !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Vista ampliada de galería"
-          onClick={() => setIndiceLightbox(null)}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={(e) => handleTouchEnd(e, 'lightbox')}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center p-3 sm:p-6"
-          style={{
-            backgroundColor:
-              'color-mix(in srgb, var(--color-brand-bg) 16%, var(--color-brand-text) 84%)',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="ui-card flex max-h-[92vh] w-full max-w-4xl flex-col p-3 shadow-2xl sm:p-4"
-          >
-            <div
-              className="flex items-center justify-between gap-3 border-b pb-2.5"
-              style={{ borderColor: 'var(--color-brand-border)' }}
-            >
-              <span
-                className="font-mono text-xs font-semibold"
-                style={{ color: 'var(--color-brand-text-muted)' }}
-              >
-                Foto {indiceLightbox + 1} de {total}
-              </span>
-
-              <div className="flex items-center gap-1.5">
-                {total > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={lightboxAnterior}
-                      aria-label="Foto anterior"
-                      className="ui-btn-secondary px-3 py-1 text-xs"
-                    >
-                      ‹
-                    </button>
-                    <button
-                      type="button"
-                      onClick={lightboxSiguiente}
-                      aria-label="Foto siguiente"
-                      className="ui-btn-secondary px-3 py-1 text-xs"
-                    >
-                      ›
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIndiceLightbox(null)}
-                  className="ui-btn-primary px-3 py-1 text-xs"
-                >
-                  Cerrar
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="mt-3 flex min-h-0 flex-1 items-center justify-center rounded-xl p-2"
-              style={{ backgroundColor: 'var(--color-brand-bg)' }}
-            >
-              <img
-                src={fotoLightbox.url_publica}
-                alt={
-                  descripcionLightbox ||
-                  `Trabajo de ${nombreLocal} (${indiceLightbox + 1} de ${total})`
-                }
-                className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
-              />
-            </div>
-
-            {descripcionLightbox && (
-              <p
-                className="mt-2.5 text-center text-xs sm:text-sm"
-                style={{ color: 'var(--color-brand-text-muted)' }}
-              >
-                {descripcionLightbox}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+      <GaleriaLightbox
+        fotos={fotos}
+        indice={indiceLightbox}
+        nombreLocal={nombreLocal}
+        onCambiarIndice={setIndiceLightbox}
+      />
     </>
   );
 }

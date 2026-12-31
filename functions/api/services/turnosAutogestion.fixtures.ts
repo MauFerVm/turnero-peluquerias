@@ -29,6 +29,7 @@ export function crearTenant(parche: Partial<NegocioTenant> = {}): NegocioTenant 
     nombre_comercial: 'Peluquería Demo',
     subdominio_prueba: 'demo.turnero.local',
     dominio_personalizado: null,
+    plantilla_landing: 'clasica',
     clave_config_estatica: 'peluqueria-demo',
     direccion: 'Av. Colón 1234',
     url_google_maps: null,

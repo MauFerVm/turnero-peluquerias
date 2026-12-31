@@ -5,6 +5,8 @@ import {
 
 export interface PublicFooterProps {
   nombreLocal?: string;
+  /** Línea divisoria de 1px arriba del pie (por defecto `true`). */
+  conBordeSuperior?: boolean;
 }
 
 function obtenerUrlExternaSegura(rawUrl?: string): string | null {
@@ -22,7 +24,10 @@ function obtenerUrlExternaSegura(rawUrl?: string): string | null {
   }
 }
 
-export function PublicFooter({ nombreLocal }: PublicFooterProps) {
+export function PublicFooter({
+  nombreLocal,
+  conBordeSuperior = true,
+}: PublicFooterProps) {
   const anioActual = new Date().getFullYear();
   const nombreVisible =
     nombreLocal?.trim() || currentSiteConfig.nombreComercial;
@@ -31,7 +36,7 @@ export function PublicFooter({ nombreLocal }: PublicFooterProps) {
 
   return (
     <footer
-      className="mt-auto w-full border-t"
+      className={`mt-auto w-full ${conBordeSuperior ? 'border-t' : ''}`}
       style={{
         borderColor: 'var(--color-brand-border)',
         color: 'var(--color-brand-text-muted)',

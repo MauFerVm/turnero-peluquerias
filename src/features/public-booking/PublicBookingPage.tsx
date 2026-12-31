@@ -1,11 +1,18 @@
+import { useEffect, useRef } from 'react';
 import type {
   HorarioPublicoNegocioItem,
   NegocioPublicoItem,
+  PlantillaLanding,
   ServicioPublicoItem,
 } from '../../../shared/schemas/negocio';
 import { StatusNotice } from '../../components/StatusNotice';
 import { currentSiteConfig } from '../../config/siteConfig';
+import {
+  construirRutaPublica,
+  PARAM_SERVICIO_RESERVA,
+} from '../../lib/plantillaLanding';
 import { navigate } from '../../lib/router';
+import { ReservaBandasHeader } from '../public-landing/bandas/ReservaBandasHeader';
 import { PasoComprobanteReserva } from './PasoComprobanteReserva';
 import { PasoDatosCliente } from './PasoDatosCliente';
 import { PasoFechaHorario } from './PasoFechaHorario';
@@ -17,6 +24,7 @@ import { ReservaStepperBar } from './ReservaStepperBar';
 import { usePublicBookingWizard } from './usePublicBookingWizard';
 
 export interface PublicBookingPageProps {
+  plantilla?: PlantillaLanding;
   negocio: NegocioPublicoItem | null;
   horarios: readonly HorarioPublicoNegocioItem[];
   servicios: readonly ServicioPublicoItem[];
@@ -27,6 +35,7 @@ export interface PublicBookingPageProps {
 }
 
 export function PublicBookingPage({
+  plantilla = 'clasica',
   negocio,
   horarios,
   servicios,
@@ -43,9 +52,43 @@ export function PublicBookingPage({
     onReintentarNegocio: onReintentar,
   });
 
+  const esBandas = plantilla === 'bandas';
+  const irAInicio = () => navigate(construirRutaPublica('/'));
+
+  // Preselección desde la landing (`/reservar?servicio=<id>`): se consume una sola vez.
+  const preseleccionConsumidaRef = useRef(false);
+  useEffect(() => {
+    if (loading || servicios.length === 0 || preseleccionConsumidaRef.current) {
+      return;
+    }
+    preseleccionConsumidaRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const servicioId = params.get(PARAM_SERVICIO_RESERVA);
+    if (!servicioId) return;
+
+    params.delete(PARAM_SERVICIO_RESERVA);
+    const resto = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${resto ? `?${resto}` : ''}`,
+    );
+    const servicio = servicios.find((s) => s.id === servicioId);
+    if (servicio) void wizard.seleccionarServicio(servicio);
+  }, [loading, servicios, wizard]);
+
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 sm:px-6 sm:py-9">
-      {/* Barra superior del asistente */}
+    <>
+    {esBandas && (
+      <ReservaBandasHeader nombreVisible={nombreVisible} onVolver={irAInicio} />
+    )}
+    <main
+      className={`mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 sm:px-6 sm:py-9 ${
+        esBandas ? 'ui-reserva-bandas' : ''
+      }`}
+    >
+      {/* Barra superior del asistente (plantilla clásica) */}
+      {!esBandas && (
       <header className="ui-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 shadow-sm sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <img
@@ -72,12 +115,13 @@ export function PublicBookingPage({
 
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => irAInicio()}
           className="ui-btn-secondary py-1.5 text-xs sm:text-sm"
         >
           ← Volver al inicio
         </button>
       </header>
+      )}
 
       <StatusNotice
         variant={wizard.notice?.variant ?? 'error'}
@@ -130,7 +174,7 @@ export function PublicBookingPage({
               onSeleccionarServicio={(srv) =>
                 void wizard.seleccionarServicio(srv)
               }
-              onVolverInicio={() => navigate('/')}
+              onVolverInicio={() => irAInicio()}
             />
           )}
 
@@ -212,12 +256,13 @@ export function PublicBookingPage({
             <PasoComprobanteReserva
               turno={wizard.turnoConfirmado}
               negocio={negocio}
-              onVolverInicio={() => navigate('/')}
+              onVolverInicio={() => irAInicio()}
               onReservarOtroTurno={wizard.reiniciarNuevaReserva}
             />
           )}
         </>
       )}
     </main>
+    </>
   );
 }

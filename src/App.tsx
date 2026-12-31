@@ -17,6 +17,8 @@ import {
 } from './features/public-booking/PublicLandingPage';
 import { TurnoAutogestionPage } from './features/self-service/TurnoAutogestionPage';
 import { navigate, usePathname } from './lib/router';
+import { usePlantillaLanding } from './lib/plantillaLanding';
+import { BandasLandingPage } from './features/public-landing/bandas/BandasLandingPage';
 
 interface NegocioApiResponse {
   ok: boolean;
@@ -80,6 +82,9 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const estabaEnPanelRef = useRef(esRutaPanelInterno(pathname));
+  const { plantilla, resuelta: plantillaResuelta } = usePlantillaLanding(
+    negocio?.plantilla_landing,
+  );
 
   const cargarNegocio = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -187,6 +192,19 @@ export function App() {
   }
 
   const tokenAutogestion = extraerTokenAutogestion(pathname);
+  const esperandoPlantilla = loading && !plantillaResuelta;
+  const esLandingBandas =
+    plantilla === 'bandas' &&
+    tokenAutogestion === null &&
+    !esRutaReservaPublica(pathname);
+
+  const placeholderPlantilla = (
+    <main className="flex flex-1 items-center justify-center px-4" aria-busy="true">
+      <p className="text-sm font-medium" style={{ color: 'var(--color-brand-text-muted)' }}>
+        Cargando...
+      </p>
+    </main>
+  );
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -197,11 +215,28 @@ export function App() {
           horariosNegocio={horarios}
         />
       ) : esRutaReservaPublica(pathname) ? (
-        <PublicBookingPage
+        esperandoPlantilla ? (
+          placeholderPlantilla
+        ) : (
+          <PublicBookingPage
+            plantilla={plantilla}
+            negocio={negocio}
+            horarios={horarios}
+            servicios={servicios}
+            totalPeluquerosActivos={totalPeluquerosActivos}
+            loading={loading}
+            error={error}
+            onReintentar={() => void cargarNegocio()}
+          />
+        )
+      ) : esperandoPlantilla ? (
+        placeholderPlantilla
+      ) : esLandingBandas ? (
+        <BandasLandingPage
           negocio={negocio}
           horarios={horarios}
+          galeria={galeria}
           servicios={servicios}
-          totalPeluquerosActivos={totalPeluquerosActivos}
           loading={loading}
           error={error}
           onReintentar={() => void cargarNegocio()}
@@ -218,7 +253,7 @@ export function App() {
         />
       )}
 
-      {!esRutaAutogestionTurno(pathname) && (
+      {!esRutaAutogestionTurno(pathname) && !esLandingBandas && (
         <PublicFooter nombreLocal={negocio?.nombre_comercial} />
       )}
     </div>

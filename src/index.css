@@ -44,6 +44,16 @@
   --status-info-bg: light-dark(#eff6ff, rgba(30, 58, 138, 0.32));
   --status-info-border: light-dark(#bfdbfe, rgba(96, 165, 250, 0.42));
   --status-info-text: light-dark(#1e40af, #bfdbfe);
+
+  /* Bandas de la plantilla "bandas": derivadas de --color-brand-* (claro y oscuro) */
+  --banda-contraste-bg: light-dark(
+    var(--color-brand-primary),
+    color-mix(in srgb, var(--color-brand-text) 10%, var(--color-brand-surface))
+  );
+  --banda-contraste-fg: light-dark(
+    var(--color-brand-primary-fg),
+    var(--color-brand-text)
+  );
 }
 
 /* Scrollbar fina adaptable al tema en navegadores modernos + fallback WebKit */
@@ -276,4 +286,95 @@ select:-webkit-autofill {
     font-size: 0.875rem;
     line-height: 1.25rem;
   }
+
+  /* ---- Plantilla "bandas" (landing / y shell de /reservar) ---- */
+  .ui-banda-clara {
+    --banda-fg: var(--color-brand-text);
+    --banda-muted: var(--color-brand-text-muted);
+    --banda-line: var(--color-brand-border);
+    background-color: var(--color-brand-bg);
+    color: var(--banda-fg);
+  }
+
+  .ui-banda-contraste {
+    --banda-fg: var(--banda-contraste-fg);
+    --banda-muted: color-mix(in srgb, var(--banda-contraste-fg) 76%, transparent);
+    --banda-line: color-mix(in srgb, var(--banda-contraste-fg) 24%, transparent);
+    background-color: var(--banda-contraste-bg);
+    color: var(--banda-fg);
+  }
+
+  .ui-banda-muted {
+    color: var(--banda-muted);
+  }
+
+  .ui-banda-line {
+    border-color: var(--banda-line);
+  }
+
+  .ui-banda-divide > * + * {
+    border-top: 1px solid var(--banda-line);
+  }
+
+  .ui-banda-btn {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--banda-line);
+    background-color: transparent;
+    color: var(--banda-fg);
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    transition:
+      opacity 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .ui-banda-btn:hover:not(:disabled) {
+    border-color: var(--color-brand-accent);
+  }
+
+  .ui-banda-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  .ui-banda-cta {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-brand-accent);
+    background-color: var(--color-brand-accent);
+    color: var(--color-brand-accent-fg);
+    padding: 0.75rem 2rem;
+    font-size: 0.9375rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    transition: opacity 150ms ease;
+  }
+
+  .ui-banda-cta:hover {
+    opacity: 0.92;
+  }
+
+  .ui-banda-cta-sm {
+    padding: 0.5rem 1.1rem;
+    font-size: 0.8125rem;
+  }
+}
+
+/* Shell de /reservar con plantilla "bandas": menos cajas anidadas y líneas finas.
+   Sin capa (@layer) para ganar a las utilidades `shadow-*` / `rounded-*` del wizard. */
+.ui-reserva-bandas .ui-card {
+  border-radius: 0;
+  border-width: 0 0 1px 0;
+  background-color: transparent;
+  box-shadow: none;
 }
