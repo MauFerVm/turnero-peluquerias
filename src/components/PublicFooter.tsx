@@ -5,8 +5,12 @@ import {
 
 export interface PublicFooterProps {
   nombreLocal?: string;
-  /** Línea divisoria de 1px arriba del pie (por defecto `true`). */
+  /** Línea divisoria de 1px arriba del pie en la plantilla clásica (`true` por defecto). */
   conBordeSuperior?: boolean;
+  /** Tono de banda opcional para alternancia automática en la plantilla `bandas`. */
+  tonoBanda?: 'clara' | 'contraste';
+  /** Clases de ancho y padding horizontal del contenedor interno. */
+  contenedorClassName?: string;
 }
 
 function obtenerUrlExternaSegura(rawUrl?: string): string | null {
@@ -27,6 +31,8 @@ function obtenerUrlExternaSegura(rawUrl?: string): string | null {
 export function PublicFooter({
   nombreLocal,
   conBordeSuperior = true,
+  tonoBanda,
+  contenedorClassName = 'max-w-4xl px-4',
 }: PublicFooterProps) {
   const anioActual = new Date().getFullYear();
   const nombreVisible =
@@ -34,16 +40,31 @@ export function PublicFooter({
   const creditoTexto = PLATFORM_FOOTER_CREDIT?.texto.trim() || '';
   const creditoUrl = obtenerUrlExternaSegura(PLATFORM_FOOTER_CREDIT?.url);
 
+  const claseTono =
+    tonoBanda === 'contraste'
+      ? 'ui-banda-contraste border-t'
+      : tonoBanda === 'clara'
+        ? 'ui-banda-clara border-t'
+        : conBordeSuperior
+          ? 'border-t'
+          : '';
+
+  const colorTexto = tonoBanda
+    ? 'var(--banda-muted)'
+    : 'var(--color-brand-text-muted)';
+
   return (
     <footer
-      className={`mt-auto w-full ${conBordeSuperior ? 'border-t' : ''}`}
+      className={`mt-auto w-full ${claseTono}`}
       style={{
-        borderColor: 'var(--color-brand-border)',
-        color: 'var(--color-brand-text-muted)',
+        borderColor: tonoBanda
+          ? 'light-dark(transparent, var(--color-brand-border))'
+          : 'var(--color-brand-border)',
+        color: colorTexto,
       }}
     >
       <div
-        className={`mx-auto flex max-w-4xl flex-col items-center gap-1.5 px-4 py-5 text-center text-xs sm:flex-row sm:gap-4 ${
+        className={`mx-auto flex ${contenedorClassName} flex-col items-center gap-1.5 py-5 text-center text-xs sm:flex-row sm:gap-4 ${
           creditoTexto ? 'sm:justify-between sm:text-left' : 'sm:justify-center'
         }`}
       >
@@ -59,7 +80,7 @@ export function PublicFooter({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline decoration-dotted underline-offset-4 transition hover:opacity-100"
-                style={{ color: 'var(--color-brand-text-muted)' }}
+                style={{ color: colorTexto }}
               >
                 {creditoTexto}
               </a>

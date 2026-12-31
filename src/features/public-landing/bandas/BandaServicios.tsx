@@ -1,5 +1,8 @@
 import type { ServicioPublicoItem } from '../../../../shared/schemas/negocio';
-import { formatearDuracionMinutos, formatearMonedaARS } from '../../../lib/moneda';
+import {
+  formatearDuracionMinutos,
+  formatearMonedaARS,
+} from '../../../lib/moneda';
 import { construirRutaPublica } from '../../../lib/plantillaLanding';
 import { navigate } from '../../../lib/router';
 import { Banda } from './Banda';
@@ -11,14 +14,18 @@ export interface BandaServiciosProps {
   servicios: readonly ServicioPublicoItem[];
 }
 
-/** Servicios (siempre visible): listado horizontal limpio con botón Reservar que preselecciona el servicio. */
+/**
+ * Banda 2 — Nuestros servicios:
+ * - Escritorio (`>= md`): una sola línea horizontal (Nombre | Descripción | · Duración | Precio | Reservar).
+ * - Móvil (`< md`): Línea 1 (Nombre + Precio), Línea 2 opcional (Descripción suave), Línea 3 (Duración sin `·` + Reservar).
+ */
 export function BandaServicios({ tono, servicios }: BandaServiciosProps) {
   return (
     <Banda
       tono={tono}
       ariaLabel="Nuestros servicios"
       titulo="Nuestros servicios"
-      subtitulo="Valores actuales y duración estimada de cada atención"
+      subtitulo="VALORES Y DURACIÓN"
     >
       {servicios.length === 0 ? (
         <p className="ui-banda-muted text-sm">
@@ -28,37 +35,71 @@ export function BandaServicios({ tono, servicios }: BandaServiciosProps) {
         <ul className="ui-banda-divide border-y ui-banda-line">
           {servicios.map((servicio) => {
             const descripcion = servicio.descripcion?.trim() || null;
+            const duracion = formatearDuracionMinutos(servicio.duracion_minutos);
+            const precio = formatearMonedaARS(servicio.precio_actual);
+            const handleReservar = () =>
+              navigate(
+                construirRutaPublica(RUTA_RESERVA, {
+                  servicioId: servicio.id,
+                }),
+              );
+
             return (
-              <li
-                key={servicio.id}
-                className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-              >
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-bold leading-snug sm:text-lg">
-                    {servicio.nombre}
-                  </h3>
-                  {descripcion && (
-                    <p className="ui-banda-muted mt-1 text-sm leading-relaxed">
-                      {descripcion}
-                    </p>
-                  )}
-                  <p className="ui-banda-muted mt-1.5 text-xs font-semibold">
-                    {formatearDuracionMinutos(servicio.duracion_minutos)}
-                  </p>
+              <li key={servicio.id} className="py-4 md:py-3.5">
+                {/* Móvil (< md) */}
+                <div className="space-y-2.5 md:hidden">
+                  <div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h3 className="text-base font-bold leading-snug">
+                        {servicio.nombre}
+                      </h3>
+                      <span className="shrink-0 text-base font-bold tabular-nums">
+                        {precio}
+                      </span>
+                    </div>
+                    {descripcion && (
+                      <p className="ui-banda-muted mt-1 text-sm leading-snug">
+                        {descripcion}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="ui-banda-muted text-xs font-medium">
+                      {duracion}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleReservar}
+                      className="ui-banda-pill-dark shrink-0"
+                    >
+                      Reservar
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
-                  <span className="font-mono text-lg font-bold sm:text-xl">
-                    {formatearMonedaARS(servicio.precio_actual)}
+                {/* Escritorio (>= md) */}
+                <div className="hidden md:grid md:grid-cols-[minmax(10rem,13.5rem)_minmax(0,1fr)_auto_auto_auto] md:items-center md:gap-6">
+                  <h3 className="text-base font-bold leading-snug">
+                    {servicio.nombre}
+                  </h3>
+
+                  <p className="ui-banda-muted text-sm leading-relaxed">
+                    {descripcion ?? ''}
+                  </p>
+
+                  <span className="ui-banda-muted whitespace-nowrap text-xs font-medium">
+                    · {duracion}
                   </span>
+
+                  <span className="whitespace-nowrap text-right text-base font-bold tabular-nums">
+                    {precio}
+                  </span>
+
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate(
-                        construirRutaPublica(RUTA_RESERVA, { servicioId: servicio.id }),
-                      )
-                    }
-                    className="ui-btn-primary"
+                    onClick={handleReservar}
+                    className="ui-banda-pill-dark shrink-0"
                   >
                     Reservar
                   </button>

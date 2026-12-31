@@ -21,11 +21,14 @@ export function esUrlHttpSegura(raw?: string | null): string | null {
 export function construirUrlWhatsappPublica(
   whatsappRaw: string | null | undefined,
   nombreLocal: string,
+  mensajePersonalizado?: string,
 ): string | null {
   if (!whatsappRaw) return null;
   const digitos = normalizarCelularArgentina(whatsappRaw);
   if (digitos.length < 8) return null;
-  const texto = `Hola! Quisiera hacer una consulta para ${nombreLocal}.`;
+  const texto =
+    mensajePersonalizado ??
+    `Hola! Quisiera hacer una consulta para ${nombreLocal}.`;
   return `https://wa.me/549${digitos}?text=${encodeURIComponent(texto)}`;
 }
 

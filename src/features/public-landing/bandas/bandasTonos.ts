@@ -17,16 +17,14 @@ export interface BandaLandingConfig {
 export interface BandasLandingResultado {
   bandas: BandaLandingConfig[];
   tonoUltimaBanda: TonoBanda;
-  /** El pie de página usa el tono «clara» (fondo base): necesita divisor si la última banda también lo es. */
-  footerNecesitaDivisor: boolean;
+  /** El pie de página adopta siempre el tono opuesto a la última banda visible. */
+  tonoFooter: TonoBanda;
 }
-
-export const TONO_FOOTER: TonoBanda = 'clara';
 
 /**
  * Construye la lista real de bandas visibles y asigna el tono según su índice efectivo
  * (par = contraste, impar = clara). Así, si faltan «Sobre nosotros» o «Nuestros trabajos»,
- * los tonos se reacomodan solos y nunca quedan dos bandas iguales seguidas.
+ * los tonos se reacomodan solos —incluido el footer— sin repetir dos franjas iguales seguidas.
  * El hero (posición 0) siempre es banda de contraste.
  */
 export function construirBandasLanding(opciones: {
@@ -45,10 +43,13 @@ export function construirBandasLanding(opciones: {
   }));
 
   const tonoUltimaBanda = bandas[bandas.length - 1]!.tono;
+  const tonoFooter: TonoBanda =
+    tonoUltimaBanda === 'contraste' ? 'clara' : 'contraste';
+
   return {
     bandas,
     tonoUltimaBanda,
-    footerNecesitaDivisor: tonoUltimaBanda === TONO_FOOTER,
+    tonoFooter,
   };
 }
 

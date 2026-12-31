@@ -5,6 +5,7 @@ import type {
   ServicioPublicoItem,
 } from '../../../../shared/schemas/negocio';
 import { PublicFooter } from '../../../components/PublicFooter';
+import { BANDA_CONTAINER_CLASS } from './Banda';
 import { BandaHero } from './BandaHero';
 import { BandaHorariosUbicacion } from './BandaHorariosUbicacion';
 import { BandaServicios } from './BandaServicios';
@@ -50,7 +51,9 @@ export function BandasLandingPage({
 
         {loading && (
           <section className="ui-banda-clara" aria-live="polite">
-            <p className="ui-banda-muted mx-auto max-w-5xl px-4 py-10 text-center text-sm font-medium">
+            <p
+              className={`ui-banda-muted ${BANDA_CONTAINER_CLASS} py-10 text-center text-sm font-medium`}
+            >
               Cargando horarios e información del local...
             </p>
           </section>
@@ -58,9 +61,11 @@ export function BandasLandingPage({
 
         {!loading && error && (
           <section className="ui-banda-clara">
-            <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+            <div className={`${BANDA_CONTAINER_CLASS} py-10`}>
               <div role="alert" className="ui-alert-error">
-                <p className="font-semibold">No se pudo cargar la información del local</p>
+                <p className="font-semibold">
+                  No se pudo cargar la información del local
+                </p>
                 <p className="mt-1">{error}</p>
                 <button
                   type="button"
@@ -77,7 +82,10 @@ export function BandasLandingPage({
 
         {listo && (
           <>
-            <BandaServicios tono={tonoDeBanda(bandas, 'servicios')} servicios={servicios} />
+            <BandaServicios
+              tono={tonoDeBanda(bandas, 'servicios')}
+              servicios={servicios}
+            />
 
             {sobreNosotros && (
               <BandaSobreNosotros
@@ -105,7 +113,8 @@ export function BandasLandingPage({
 
       <PublicFooter
         nombreLocal={negocio?.nombre_comercial}
-        conBordeSuperior={listo ? bandas.footerNecesitaDivisor : true}
+        tonoBanda={listo ? bandas.tonoFooter : 'contraste'}
+        contenedorClassName="max-w-6xl px-5 sm:px-8"
       />
     </>
   );

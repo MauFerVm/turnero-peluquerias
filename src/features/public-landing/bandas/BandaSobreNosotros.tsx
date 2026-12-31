@@ -6,20 +6,21 @@ export interface BandaSobreNosotrosProps {
   texto: string;
 }
 
-/** Sobre nosotros: bloque centrado de lectura cómoda (`max-w-3xl`), respeta saltos de línea. */
+/** Banda 3 — Sobre nosotros: alineado a la izquierda sobre el eje general con lectura cómoda en max-w-4xl. */
 export function BandaSobreNosotros({ tono, texto }: BandaSobreNosotrosProps) {
   return (
     <Banda
       tono={tono}
       ariaLabel="Sobre nosotros"
       titulo="Sobre nosotros"
-      centrado
-      anchoMax="max-w-3xl"
+      subtitulo="QUIÉNES SOMOS"
+      compacto
     >
       <p
-        className={`whitespace-pre-line text-base leading-relaxed sm:text-lg ${
-          texto.length > 280 ? 'text-left' : 'text-center'
-        }`}
+        className="mx-auto max-w-4xl whitespace-pre-line text-center text-sm leading-relaxed sm:text-[0.95rem]"
+        style={{
+          color: 'color-mix(in srgb, var(--banda-fg) 88%, transparent)',
+        }}
       >
         {texto}
       </p>
